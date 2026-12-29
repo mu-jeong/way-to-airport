@@ -199,8 +199,22 @@ async function syncBuses() {
       .split(',')
       .map((s) => s.trim())
       .filter((s) => s && !s.startsWith('인천공항'));
-    const summaryStops = stopsList.slice(0, 5).join(' · ');
-    const stationName = summaryStops ? `${summaryStops} (${busNo})` : `${region} 공항버스 (${busNo})`;
+    const summaryStops = stopsList.slice(0, 4).join(' · ');
+    const cleanNoMatch = busNo.match(/^([A-Za-z]?\d+(?:-\d+)?[A-Za-z]?)/);
+    const shortNo = cleanNoMatch ? cleanNoMatch[1] : busNo;
+    const stationName = summaryStops ? summaryStops : `${region} 공항버스`;
+
+    const apiActualMeta = JSON.stringify({
+      stops: routeInfo,
+      t1Weekday: String(item.t1wdayt || '').trim(),
+      t1Weekend: String(item.t1wt || '').trim(),
+      t2Weekday: String(item.t2wdayt || '').trim(),
+      t2Weekend: String(item.t2wt || '').trim(),
+      t1RideLo: String(item.t1ridelo || '').trim(),
+      t2RideLo: String(item.t2ridelo || '').trim(),
+      company: String(item.cpname || '').trim(),
+      shortNo,
+    });
 
     rowMap.set(busNo.toUpperCase(), {
       bus_no: busNo,
@@ -211,7 +225,7 @@ async function syncBuses() {
       first_bus: firstBus,
       last_bus: lastBus,
       interval_min: intervalMin,
-      route_info: routeInfo,
+      route_info: apiActualMeta,
       updated_at: new Date().toISOString(),
     });
   }
