@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>공항가는길 - 인터랙티브 UI/UX 프로토타입</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --accent: #0ea5e9;
+      --success: #10b981;
+      --success-soft: #ecfdf5;
+      --warning: #f59e0b;
+      --warning-soft: #fffbeb;
+      --danger: #ef4444;
+      --danger-soft: #fef2f2;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text-1: #111827;
+      --text-2: #4b5563;
+      --text-3: #9ca3af;
+      --border: #e5e7eb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      color: var(--text-1);
+      gap: 36px;
+    }
+
+    /* Layout Wrapper */
+    .workspace {
+      display: flex;
+      align-items: flex-start;
+      gap: 36px;
+      max-width: 1120px;
+      width: 100%;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    /* Phone Bezel */
+    .phone-frame {
+      width: 390px;
+      height: 820px;
+      background: #000;
+      border-radius: 52px;
+      padding: 12px;
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 2px #334155;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      border-radius: 41px;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Status Bar & Dynamic Island */
+    .status-bar {
+      height: 46px;
+      padding: 12px 24px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      background: #fff;
+      z-index: 30;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .lock-mode .status-bar {
+      background: transparent;
+      color: #fff;
+    }
+
+    .dynamic-island {
+      width: 116px;
+      height: 30px;
+      background: #000;
+      border-radius: 20px;
+      position: absolute;
+      left: 50%;
+      top: 10px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      transition: all 0.25s ease;
+    }
+
+    .dynamic-island .di-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 6px #38bdf8;
+    }
+
+    /* Push Notification Banner Overlay */
+    .push-banner {
+      position: absolute;
+      top: 50px;
+      left: 12px;
+      right: 12px;
+      background: rgba(17, 24, 39, 0.94);
+      backdrop-filter: blur(12px);
+      color: #fff;
+      border-radius: 18px;
+      padding: 13px 15px;
+      z-index: 100;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3);
+      transform: translateY(-140%);
+      opacity: 0;
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+
+    .push-banner.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .push-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #93c5fd;
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+
+    .push-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .push-body {
+      font-size: 12.5px;
+      color: #e5e7eb;
+      line-height: 1.4;
+    }
+
+    /* Toast */
+    .toast {
+      position: absolute;
+      bottom: 86px;
+      left: 20px;
+      right: 20px;
+      background: rgba(17, 24, 39, 0.9);
+      color: #fff;
+      font-size: 12.5px;
+      padding: 11px 16px;
+      border-radius: 12px;
+      text-align: center;
+      z-index: 95;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Main Scrollable Content */
+    .app-body {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-bottom: 24px;
+    }
+
+    .app-body::-webkit-scrollbar {
+      width: 0;
+    }
+
+    /* Top App Header */
+    .app-header {
+      background: #fff;
+      padding: 10px 20px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .no-login-pill {
+      font-size: 10.5px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-weight: 700;
+    }
+
+    .edit-trip-btn {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: #f3f4f6;
+      border: none;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .edit-trip-btn:hover {
+      background: #e5e7eb;
+    }
+
+    /* Onboarding Wizard */
+    .wizard-screen {
+      background: #fff;
+      min-height: 100%;
+      padding: 18px 20px 28px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .step-indicator {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+
+    .step-bar {
+      flex: 1;
+      height: 4px;
+      border-radius: 4px;
+      background: #e5e7eb;
+    }
+
+    .step-bar.active {
+      background: var(--primary);
+    }
+
+    .wizard-title {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.32;
+      margin-bottom: 6px;
+      letter-spacing: -0.5px;
+    }
+
+    .wizard-sub {
+      font-size: 13px;
+      color: var(--text-2);
+      margin-bottom: 20px;
+    }
+
+    .field-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .field-group {
+      margin-bottom: 18px;
+    }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .choice-chip {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-1);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .choice-chip.compact {
+      padding: 8px 12px;
+      border-radius: 99px;
+      font-size: 12.5px;
+    }
+
+    .choice-chip.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      font-weight: 700;
+    }
+
+    .choice-chip.disabled {
+      background: #f9fafb;
+      color: var(--text-3);
+      border-style: dashed;
+    }
+
+    .soon-badge {
+      font-size: 10px;
+      background: #e5e7eb;
+      color: #6b7280;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 700;
+    }
+
+    .flight-preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .flight-card-opt {
+      border: 1.5px solid var(--border);
+      border-radius: 13px;
+      padding: 11px 13px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.15s ease;
+    }
+
+    .flight-card-opt.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .flight-code {
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .flight-meta {
+      font-size: 12px;
+      color: var(--text-2);
+      margin-top: 2px;
+    }
+
+    .flight-time-badge {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--primary);
+      background: #fff;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid #dbeafe;
+    }
+
+    .input-box {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .input-box:focus {
+      border-color: var(--primary);
+    }
+
+    .preview-route-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 13px;
+      margin-top: 6px;
+    }
+
+    .wizard-footer {
+      margin-top: auto;
+      padding-top: 16px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      flex: 1;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 13px;
+      padding: 14px;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: #f3f4f6;
+      color: var(--text-2);
+      border: none;
+      border-radius: 13px;
+      padding: 14px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Main Tabs Content */
+    .section-pad {
+      padding: 14px 16px 0;
+    }
+
+    /* Congestion Banner */
+    .congestion-alert {
+      border-radius: 14px;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .congestion-alert.calm {
+      background: var(--success-soft);
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    .congestion-alert.busy {
+      background: var(--danger-soft);
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    .congestion-action-btn {
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Hero Countdown Card */
+    .hero-card {
+      background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 55%, #0284c7 100%);
+      color: #fff;
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 12px 24px rgba(37, 99, 235, 0.24);
+      margin-bottom: 14px;
+    }
+
+    .hero-flight-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      opacity: 0.92;
+      margin-bottom: 10px;
+    }
+
+    .hero-pill {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: 11px;
+    }
+
+    .hero-next-label {
+      font-size: 12.5px;
+      opacity: 0.9;
+      margin-bottom: 3px;
+    }
+
+    .hero-timer {
+      font-size: 29px;
+      font-weight: 800;
+      letter-spacing: -0.8px;
+      margin-bottom: 10px;
+    }
+
+    .hero-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 11.5px;
+    }
+
+    .mode-switch-group {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.2);
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+
+    .mode-switch-btn {
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .mode-switch-btn.active {
+      background: #fff;
+      color: var(--primary-dark);
+    }
+
+    /* Timeline Card */
+    .white-card {
+      background: #fff;
+      border-radius: 18px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+
+    .card-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 14.5px;
+      font-weight: 800;
+    }
+
+    .timeline-list {
+      position: relative;
+      padding-left: 4px;
+    }
+
+    .tl-item {
+      display: flex;
+      gap: 12px;
+      position: relative;
+      padding-bottom: 18px;
+    }
+
+    .tl-item:last-child {
+      padding-bottom: 0;
+    }
+
+    .tl-item:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      left: 55px;
+      top: 22px;
+      bottom: 0;
+      width: 2px;
+      background: #e5e7eb;
+    }
+
+    .tl-time {
+      width: 42px;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--text-1);
+      padding-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .tl-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      border: 3px solid var(--primary);
+      margin-top: 4px;
+      z-index: 2;
+      flex-shrink: 0;
+    }
+
+    .tl-dot.highlight {
+      background: var(--primary);
+      box-shadow: 0 0 0 4px #dbeafe;
+    }
+
+    .tl-dot.plane {
+      border-color: #0284c7;
+      background: #0284c7;
+    }
+
+    .tl-content {
+      flex: 1;
+    }
+
+    .tl-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tl-step-name {
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+
+    .tl-desc {
+      font-size: 12px;
+      color: var(--text-2);
+      margin-top: 3px;
+      line-height: 1.4;
+    }
+
+    .noti-bell {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      border-radius: 99px;
+      padding: 3px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-2);
+      cursor: pointer;
+    }
+
+    .noti-bell.on {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: var(--primary);
+    }
+
+    /* Checklist Tab */
+    .progress-bar-bg {
+      width: 100%;
+      height: 8px;
+      background: #e5e7eb;
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #2563eb, #0ea5e9);
+      border-radius: 99px;
+      transition: width 0.25s ease;
+    }
+
+    .filter-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .filter-tab {
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 99px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-2);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .filter-tab.active {
+      background: var(--text-1);
+      color: #fff;
+      border-color: var(--text-1);
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 4px;
+      border-bottom: 1px solid #f3f4f6;
+      cursor: pointer;
+    }
+
+    .check-item:last-child {
+      border-bottom: none;
+    }
+
+    .check-box {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      border: 2px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: #fff;
+      flex-shrink: 0;
+      margin-top: 1px;
+      transition: all 0.15s;
+    }
+
+    .check-item.done .check-box {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+
+    .check-item.done .check-text {
+      text-decoration: line-through;
+      color: var(--text-3);
+    }
+
+    .check-text {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .check-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      margin-top: 4px;
+      margin-right: 4px;
+    }
+
+    .tag-urgent {
+      background: #fef2f2;
+      color: #dc2626;
+    }
+
+    .tag-custom {
+      background: #eff6ff;
+      color: #2563eb;
+    }
+
+    .tag-stage {
+      background: #f3f4f6;
+      color: #4b5563;
+    }
+
+    .add-todo-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    /* Transport & Congestion Tab */
+    .transport-compare-card {
+      border: 1.5px solid var(--border);
+      border-radius: 15px;
+      padding: 13px;
+      margin-bottom: 10px;
+      background: #fff;
+      transition: all 0.15s;
+    }
+
+    .transport-compare-card.active-route {
+      border-color: var(--primary);
+      background: #f8fbff;
+    }
+
+    .gate-bar-row {
+      margin-bottom: 11px;
+    }
+
+    .gate-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .gate-track {
+      height: 10px;
+      background: #f1f5f9;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .gate-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.3s ease;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      height: 64px;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding-bottom: 6px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      border: none;
+      background: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-3);
+      cursor: pointer;
+      padding: 6px 12px;
+    }
+
+    .nav-btn.active {
+      color: var(--primary);
+    }
+
+    .nav-icon {
+      font-size: 18px;
+    }
+
+    /* Lock Screen Live Activity Mode */
+    .lock-screen-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(165deg, #0f172a 0%, #1e3a8a 55%, #0f172a 100%);
+      z-index: 25;
+      display: none;
+      flex-direction: column;
+      padding: 64px 18px 28px;
+      color: #fff;
+    }
+
+    .lock-mode .lock-screen-overlay {
+      display: flex;
+    }
+
+    .lock-clock {
+      text-align: center;
+      margin-top: 18px;
+      margin-bottom: 34px;
+    }
+
+    .lock-date {
+      font-size: 14px;
+      font-weight: 600;
+      opacity: 0.85;
+      margin-bottom: 4px;
+    }
+
+    .lock-time {
+      font-size: 64px;
+      font-weight: 800;
+      letter-spacing: -2px;
+      line-height: 1;
+    }
+
+    .live-activity-widget {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 24px;
+      padding: 16px 18px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    }
+
+    .la-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: #93c5fd;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .la-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .la-action-title {
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .la-sub {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 3px;
+    }
+
+    .la-countdown {
+      font-size: 24px;
+      font-weight: 800;
+      color: #38bdf8;
+    }
+
+    .la-stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      margin-top: 6px;
+    }
+
+    .la-stepper::before {
+      content: '';
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: 7px;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .la-step {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .la-step-circle {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #334155;
+      border: 2px solid #475569;
+    }
+
+    .la-step.active .la-step-circle {
+      background: #38bdf8;
+      border-color: #fff;
+      box-shadow: 0 0 10px #38bdf8;
+    }
+
+    .la-step.active {
+      color: #fff;
+      font-weight: 800;
+    }
+
+    /* Right Side Simulator Control Panel */
+    .sim-panel {
+      background: rgba(255, 255, 255, 0.97);
+      border-radius: 24px;
+      padding: 24px;
+      width: 420px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .sim-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      background: #dbeafe;
+      color: #1d4ed8;
+      padding: 4px 10px;
+      border-radius: 99px;
+      margin-bottom: 8px;
+    }
+
+    .sim-title {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .sim-desc {
+      font-size: 13px;
+      color: var(--text-2);
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+
+    .sim-section {
+      border-top: 1px solid var(--border);
+      padding-top: 15px;
+      margin-top: 15px;
+    }
+
+    .sim-sec-title {
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 9px;
+      color: var(--text-1);
+    }
+
+    .sim-btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .sim-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-1);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s;
+    }
+
+    .sim-btn:hover {
+      background: #eff6ff;
+      border-color: var(--primary);
+      color: var(--primary-dark);
+    }
+
+    .sim-btn.active-sim {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    @media (max-width: 880px) {
+      body {
+        padding: 12px;
+      }
+      .sim-panel {
+        width: 390px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="workspace">
+  <!-- Smartphone Device Mockup -->
+  <div class="phone-frame">
+    <div class="phone-screen" id="phoneScreen">
+      <!-- Status bar -->
+      <div class="status-bar">
+        <span>08:05</span>
+        <div class="dynamic-island">
+          <span class="di-dot"></span>
+          <span id="diText">KE703 · D-Day</span>
+        </div>
+        <span>5G 100%</span>
+      </div>
+
+      <!-- Push Notification Overlay -->
+      <div class="push-banner" id="pushBanner" onclick="hidePush()">
+        <div class="push-header">
+          <span>✈️ 공항가는길 · 지금</span>
+          <span>닫기</span>
+        </div>
+        <div class="push-title" id="pushTitle">알림 제목</div>
+        <div class="push-body" id="pushBody">알림 내용</div>
+      </div>
+
+      <!-- Toast Message -->
+      <div class="toast" id="toastMsg">안내 메시지</div>
+
+      <!-- Lock Screen Live Activity Overlay -->
+      <div class="lock-screen-overlay" id="lockOverlay">
+        <div class="lock-clock">
+          <div class="lock-date">12월 30일 수요일 · 출국 D-Day</div>
+          <div class="lock-time">08:05</div>
+        </div>
+
+        <div class="live-activity-widget">
+          <div class="la-top">
+            <span id="laFlightInfo">✈️ KE703 · 인천공항 T1 (13:35)</span>
+            <span id="laCongestionBadge">🟢 출국장 원활</span>
+          </div>
+          <div class="la-main">
+            <div>
+              <div class="la-action-title" id="laStageTitle">🏠 집에서 출발 예정</div>
+              <div class="la-sub" id="laStageSub">09:18 출발 · 6002번 버스 (도보 7분)</div>
+            </div>
+            <div class="la-countdown" id="laCountdown">1시간 13분 전</div>
+          </div>
+          <div class="la-stepper">
+            <div class="la-step" id="laStep0">
+              <div class="la-step-circle"></div>
+              <span>외출준비</span>
+            </div>
+            <div class="la-step active" id="laStep1">
+              <div class="la-step-circle"></div>
+              <span>집출발</span>
+            </div>
+            <div class="la-step" id="laStep2">
+              <div class="la-step-circle"></div>
+              <span>버스탑승</span>
+            </div>
+            <div class="la-step" id="laStep3">
+              <div class="la-step-circle"></div>
+              <span>공항도착</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:auto; text-align:center;">
+          <button onclick="toggleLockScreen(false)" style="background:rgba(255,255,255,0.18); color:#fff; border:1px solid rgba(255,255,255,0.3); padding:10px 20px; border-radius:99px; font-size:13px; font-weight:700; cursor:pointer;">
+            잠금 해제하고 앱 열기
+          </button>
+        </div>
+      </div>
+
+      <!-- Top App Bar (Hidden in Wizard) -->
+      <div class="app-header" id="appHeader" style="display:none;">
+        <div class="brand-title">
+          <span>✈️ 공항가는길</span>
+          <span class="no-login-pill">비로그인</span>
+        </div>
+        <button class="edit-trip-btn" onclick="openWizard(1)">여정 재설정</button>
+      </div>
+
+      <!-- Main Body Container -->
+      <div class="app-body" id="appBody"></div>
+
+      <!-- Bottom Tab Navigation (Hidden in Wizard) -->
+      <div class="bottom-nav" id="bottomNav" style="display:none;">
+        <button class="nav-btn active" id="nav-home" onclick="switchTab('home')">
+          <span class="nav-icon">⏱️</span>
+          <span>타임라인</span>
+        </button>
+        <button class="nav-btn" id="nav-check" onclick="switchTab('check')">
+          <span class="nav-icon">☑️</span>
+          <span id="navCheckLabel">체크리스트</span>
+        </button>
+        <button class="nav-btn" id="nav-trans" onclick="switchTab('trans')">
+          <span class="nav-icon">🚌</span>
+          <span>교통·혼잡도</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Side Interactive Test Panel -->
+  <div class="sim-panel">
+    <span class="sim-badge">Interactive Prototype Controller</span>
+    <div class="sim-title">'공항가는길' UX 시뮬레이터</div>
+    <p class="sim-desc">
+      왼쪽 스마트폰 화면을 직접 클릭해 여정을 등록해 보세요. 아래 버튼으로 <b>실시간 출국장 혼잡 경보</b>, <b>시점별 푸시 알림</b>, <b>잠금화면 Live Activity</b>를 즉시 테스트할 수 있습니다.
+    </p>
+
+    <div class="sim-section">
+      <div class="sim-sec-title">1. 화면 빠른 이동</div>
+      <div class="sim-btn-grid">
+        <button class="sim-btn" onclick="openWizard(1)">🪄 3-Step 온보딩 위저드</button>
+        <button class="sim-btn" onclick="finishWizard()">🏠 메인 타임라인 대시보드</button>
+      </div>
+    </div>
+
+    <div class="sim-section">
+      <div class="sim-sec-title">2. 인천공항 실시간 출국장 혼잡도 연동 테스트</div>
+      <div class="sim-btn-grid">
+        <button class="sim-btn active-sim" id="btnCalm" onclick="setCongestion(false)">🟢 평상시 (출국장 원활)</button>
+        <button class="sim-btn" id="btnBusy" onclick="setCongestion(true)">🔴 매우 혼잡 (앞차 권장 경보)</button>
+      </div>
+    </div>
+
+    <div class="sim-section">
+      <div class="sim-sec-title">3. 시점별 액션 푸시 알림 발송 테스트</div>
+      <div class="sim-btn-grid">
+        <button class="sim-btn" onclick="triggerPush('checkin')">🔔 출발 24시간 전 (체크인)</button>
+        <button class="sim-btn" onclick="triggerPush('5hours')">🔔 비행기 5시간 전 (준비시작)</button>
+        <button class="sim-btn" onclick="triggerPush('bus1hr')">🔔 공항버스 1시간 전 알림</button>
+        <button class="sim-btn" onclick="triggerPush('leave15m')">🔔 집 출발 15분 전 (여권체크)</button>
+      </div>
+    </div>
+
+    <div class="sim-section">
+      <div class="sim-sec-title">4. 잠금화면 실시간 카운트다운 (Live Activity)</div>
+      <div class="sim-btn-grid">
+        <button class="sim-btn" id="btnLockToggle" onclick="toggleLockScreen()">📱 잠금화면 Live Activity 켜기</button>
+        <button class="sim-btn" onclick="cycleLiveStage()">⏭️ 잠금화면 진행 단계 넘기기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Preset Data (Simulating Public Data API + Kakao Local Cache)
+  const FLIGHTS = [
+    { id: 'KE703', airline: '대한항공', dest: '도쿄(나리타)', depTime: '13:35', terminal: 'T1', counter: 'A~C' },
+    { id: '7C1301', airline: '제주항공', dest: '오사카(간사이)', depTime: '11:20', terminal: 'T1', counter: 'G~H' },
+    { id: 'KE011', airline: '대한항공', dest: '로스앤젤레스', depTime: '14:30', terminal: 'T2', counter: 'D~E' }
+  ];
+
+  const ORIGINS = [
+    {
+      id: 'hapjeong',
+      name: '서울 마포구 합정역 인근',
+      busNo: '6002번 공항리무진',
+      stopName: '합정역 정류장',
+      walkMin: 7,
+      busRideMin: 65,
+      busInterval: 25,
+      busFare: '17,000원',
+      subRoute: '2호선 합정 → 홍대입구 공항철도 환승',
+      subWalkMin: 5,
+      subRideMin: 62,
+      subFare: '4,450원'
+    },
+    {
+      id: 'gangnam',
+      name: '서울 강남구 강남역 인근',
+      busNo: '6009번 공항리무진',
+      stopName: '강남역(중) 정류장',
+      walkMin: 8,
+      busRideMin: 80,
+      busInterval: 20,
+      busFare: '17,000원',
+      subRoute: '9호선 신논현 급행 → 김포공항 공항철도 환승',
+      subWalkMin: 7,
+      subRideMin: 78,
+      subFare: '4,950원'
+    },
+    {
+      id: 'pangyo',
+      name: '경기 성남시 판교역 인근',
+      busNo: '5000번 공항버스',
+      stopName: '판교역 남편 정류장',
+      walkMin: 9,
+      busRideMin: 85,
+      busInterval: 35,
+      busFare: '13,500원',
+      subRoute: '신분당선 판교 → 강남 → 서울역 공항철도 직통',
+      subWalkMin: 6,
+      subRideMin: 92,
+      subFare: '13,300원'
+    }
+  ];
+
+  // State
+  let state = {
+    inWizard: true,
+    wizardStep: 1,
+    activeTab: 'home',
+    terminal: 'T1',
+    selectedFlightId: 'KE703',
+    originId: 'hapjeong',
+    bufferMin: 180, // 3 hours before departure
+    transportMode: 'bus', // 'bus' | 'subway'
+    useEarlyBus: false, // true = 1 bus earlier
+    country: '일본',
+    companion: '가족·아이 동반',
+    isCongested: false,
+    lockScreen: false,
+    liveStageIdx: 1,
+    checkFilter: 'all',
+    notifications: {
+      prep: true,
+      leave: true,
+      board: true,
+      airport: true
+    },
+    todos: []
+  };
+
+  // Time Helpers
+  function toMin(hhmm) {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m;
+  }
+
+  function toHHMM(totalMin) {
+    let m = ((totalMin % 1440) + 1440) % 1440;
+    const hh = String(Math.floor(m / 60)).padStart(2, '0');
+    const mm = String(m % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function getFlight() {
+    return FLIGHTS.find(f => f.id === state.selectedFlightId) || FLIGHTS[0];
+  }
+
+  function getOrigin() {
+    return ORIGINS.find(o => o.id === state.originId) || ORIGINS[0];
+  }
+
+  // Reverse Timeline Engine
+  function computeSchedule() {
+    const flight = getFlight();
+    const origin = getOrigin();
+    const depMin = toMin(flight.depTime);
+    const targetArriveMin = depMin - state.bufferMin;
+
+    // Bus calculation (snap to realistic bus schedule every interval)
+    const rawBusBoard = targetArriveMin - origin.busRideMin;
+    const snappedBusBoard = Math.floor(rawBusBoard / 5) * 5;
+    const recBusBoard = snappedBusBoard;
+    const earlyBusBoard = recBusBoard - origin.busInterval;
+    const lateBusBoard = recBusBoard + origin.busInterval;
+
+    const activeBusBoard = state.useEarlyBus ? earlyBusBoard : recBusBoard;
+    const activeBusArrive = activeBusBoard + origin.busRideMin;
+    const homeLeaveBus = activeBusBoard - origin.walkMin - 5; // 5 min wait buffer
+
+    // Subway calculation
+    const subBoard = targetArriveMin - origin.subRideMin;
+    const homeLeaveSub = subBoard - origin.subWalkMin - 4;
+    const subArrive = targetArriveMin;
+
+    const isBus = state.transportMode === 'bus';
+    const boardMin = isBus ? activeBusBoard : subBoard;
+    const leaveMin = isBus ? homeLeaveBus : homeLeaveSub;
+    const arriveMin = isBus ? activeBusArrive : subArrive;
+    const prepMin = leaveMin - 60; // 1 hour before leaving home
+
+    return {
+      flight,
+      origin,
+      depHHMM: flight.depTime,
+      targetArriveHHMM: toHHMM(targetArriveMin),
+      prepHHMM: toHHMM(prepMin),
+      leaveHHMM: toHHMM(leaveMin),
+      boardHHMM: toHHMM(boardMin),
+      arriveHHMM: toHHMM(arriveMin),
+      recBusHHMM: toHHMM(recBusBoard),
+      earlyBusHHMM: toHHMM(earlyBusBoard),
+      lateBusHHMM: toHHMM(lateBusBoard),
+      earlyBusArriveHHMM: toHHMM(earlyBusBoard + origin.busRideMin),
+      recBusArriveHHMM: toHHMM(recBusBoard + origin.busRideMin),
+      lateBusArriveHHMM: toHHMM(lateBusBoard + origin.busRideMin),
+      subBoardHHMM: toHHMM(subBoard),
+      subLeaveHHMM: toHHMM(homeLeaveSub),
+      remainToLeaveMin: Math.max(15, leaveMin - toMin('08:05'))
+    };
+  }
+
+  // Build tailored checklist based on Country & Companion tags
+  function buildTailoredChecklist() {
+    const list = [
+      { id: 'c1', text: '여권 실물 가방에 넣었는지 최종 확인', stage: 'today', tag: '필수 · 최우선', urgent: true, done: false },
+      { id: 'c2', text: '여권 유효기간 6개월 이상 남았는지 확인', stage: 'pre', tag: '공통 필수', urgent: false, done: true },
+      { id: 'c3', text: '항공사 온라인 체크인 및 좌석 지정 (24시간 전)', stage: 'pre', tag: '공통 필수', urgent: false, done: true },
+      { id: 'c4', text: '보조배터리·전자담배 위탁 금지 → 기내 가방 분리', stage: 'today', tag: '수하물 규정', urgent: true, done: false },
+      { id: 'c5', text: '환전 신청 / 해외결제 트래블카드 충전', stage: 'pre', tag: '금융·환전', urgent: false, done: true },
+      { id: 'c6', text: '로밍 신청 또는 eSIM QR코드 미리 설치', stage: 'pre', tag: '통신·로밍', urgent: false, done: false }
+    ];
+
+    // Country specific
+    if (state.country === '일본') {
+      list.push({ id: 'ct1', text: 'Visit Japan Web 입국심사·세관 QR 캡처 저장', stage: 'pre', tag: '🇯🇵 일본 맞춤', custom: true, done: false });
+      list.push({ id: 'ct2', text: '110V 돼지코 어댑터 & 현금용 동전지갑 챙기기', stage: 'today', tag: '🇯🇵 일본 맞춤', custom: true, done: false });
+    } else if (state.country === '미주') {
+      list.push({ id: 'ct1', text: '미국 ESTA 전자여행허가 승인 번호 확인', stage: 'pre', tag: '🇺🇸 미주 맞춤', custom: true, done: false });
+      list.push({ id: 'ct2', text: '위탁수하물 TSA 인증 자물쇠 장착', stage: 'today', tag: '🇺🇸 미주 맞춤', custom: true, done: false });
+    } else if (state.country === '동남아') {
+      list.push({ id: 'ct1', text: '그랩(Grab) 앱 설치 및 해외결제 카드 미리 등록', stage: 'pre', tag: '🇻🇳 동남아 맞춤', custom: true, done: false });
+      list.push({ id: 'ct2', text: '비상 상비약(지사제·해열제) 및 모기기피제 챙기기', stage: 'today', tag: '🇻🇳 동남아 맞춤', custom: true, done: false });
+    } else {
+      list.push({ id: 'ct1', text: '현지 멀티어댑터 및 입국 서류 오프라인 저장', stage: 'pre', tag: `🌍 ${state.country} 맞춤`, custom: true, done: false });
+    }
+
+    // Companion specific
+    if (state.companion === '가족·아이 동반') {
+      list.push({ id: 'cp1', text: '영문 가족관계증명서 발급 (미성년자 동반 입국용)', stage: 'pre', tag: '👨‍👩‍👧 아이동반 맞춤', custom: true, done: false });
+      list.push({ id: 'cp2', text: '유모차 도어투도어(Gate 태그) 수령 및 아이 기내 간식', stage: 'airport', tag: '👨‍👩‍👧 아이동반 맞춤', custom: true, done: false });
+    } else if (state.companion === '출장') {
+      list.push({ id: 'cp1', text: '영문 명함, 노트북 충전기, 법인카드 해외승인 활성화', stage: 'today', tag: '💼 출장 맞춤', custom: true, done: false });
+    } else {
+      list.push({ id: 'cp1', text: '숙소 바우처·귀국 항공권 E-티켓 오프라인 저장', stage: 'pre', tag: `✨ ${state.companion} 맞춤`, custom: true, done: true });
+    }
+
+    // Airport tasks
+    list.push({ id: 'ap1', text: '공항 환전소 외화 수령 및 로밍 데이터 활성화 점검', stage: 'airport', tag: '공항 도착 후', urgent: false, done: false });
+    list.push({ id: 'ap2', text: '위탁수하물 부치고 5분 대기 후 보안검색대 입장', stage: 'airport', tag: '공항 도착 후', urgent: false, done: false });
+
+    state.todos = list;
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toastMsg');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+
+  function openWizard(step = 1) {
+    state.inWizard = true;
+    state.wizardStep = step;
+    render();
+  }
+
+  function finishWizard() {
+    if (state.todos.length === 0) buildTailoredChecklist();
+    state.inWizard = false;
+    state.activeTab = 'home';
+    render();
+    showToast('역산 타임라인과 로컬 알림 7개가 자동 세팅되었습니다!');
+  }
+
+  function selectFlight(id) {
+    state.selectedFlightId = id;
+    const f = getFlight();
+    state.terminal = f.terminal;
+    render();
+  }
+
+  function selectTerminal(term) {
+    if (term === 'GMP' || term === 'PUS') {
+      showToast('1차 출시(MVP)는 인천공항에 집중하며, 타 공항은 곧 지원 예정입니다.');
+      return;
+    }
+    state.terminal = term;
+    const matching = FLIGHTS.find(f => f.terminal === term);
+    if (matching) state.selectedFlightId = matching.id;
+    render();
+  }
+
+  function switchTab(tab) {
+    state.inWizard = false;
+    state.activeTab = tab;
+    render();
+  }
+
+  function toggleEarlyBus(val) {
+    state.transportMode = 'bus';
+    state.useEarlyBus = val;
+    render();
+    showToast(val ? '안전하게 한 대 앞선 공항버스로 타임라인을 앞당겼어요.' : '목표 시각에 딱 맞는 추천 버스로 변경했어요.');
+  }
+
+  function applyTransportMode(mode) {
+    state.transportMode = mode;
+    render();
+    showToast(mode === 'bus' ? '공항버스 중심 타임라인이 적용되었습니다.' : '지하철+공항철도 기준 타임라인이 적용되었습니다.');
+  }
+
+  function toggleNoti(key) {
+    state.notifications[key] = !state.notifications[key];
+    render();
+    showToast(state.notifications[key] ? '해당 시점 푸시 알림이 켜졌습니다.' : '해당 시점 푸시 알림을 껐습니다.');
+  }
+
+  function toggleTodo(id) {
+    const item = state.todos.find(t => t.id === id);
+    if (item) item.done = !item.done;
+    render();
+  }
+
+  function addCustomTodo() {
+    const input = document.getElementById('customTodoInput');
+    if (!input || !input.value.trim()) return;
+    state.todos.unshift({
+      id: 'u' + Date.now(),
+      text: input.value.trim(),
+      stage: state.checkFilter === 'all' ? 'today' : state.checkFilter,
+      tag: '내 추가 항목',
+      custom: true,
+      done: false
+    });
+    input.value = '';
+    render();
+    showToast('체크리스트에 새 할 일이 추가되었습니다.');
+  }
+
+  // Simulator Actions
+  function setCongestion(isBusy) {
+    state.isCongested = isBusy;
+    document.getElementById('btnCalm').classList.toggle('active-sim', !isBusy);
+    document.getElementById('btnBusy').classList.toggle('active-sim', isBusy);
+    if (state.inWizard) state.inWizard = false;
+    render();
+    if (isBusy) {
+      const s = computeSchedule();
+      showPush(
+        `⚠️ 인천공항 ${s.flight.terminal} 출국장 매우 혼잡!`,
+        `현재 출국장 대기 인원이 많습니다. 예정보다 한 대 앞선 ${s.earlyBusHHMM} 공항버스 탑승을 권장합니다.`
+      );
+    }
+  }
+
+  function showPush(title, body) {
+    document.getElementById('pushTitle').textContent = title;
+    document.getElementById('pushBody').textContent = body;
+    const banner = document.getElementById('pushBanner');
+    banner.classList.add('show');
+    clearTimeout(window._pushTimer);
+    window._pushTimer = setTimeout(() => banner.classList.remove('show'), 4800);
+  }
+
+  function hidePush() {
+    document.getElementById('pushBanner').classList.remove('show');
+  }
+
+  function triggerPush(type) {
+    const s = computeSchedule();
+    if (type === 'checkin') {
+      showPush(
+        `[출발 24시간 전] ${s.flight.id} 온라인 체크인 오픈!`,
+        `${s.flight.airline} 온라인 체크인이 열렸어요. 선호 좌석을 지정하고 모바일 탑승권을 발급받으세요.`
+      );
+    } else if (type === '5hours') {
+      showPush(
+        `[비행기 5시간 전] 슬슬 외출 준비를 시작하세요!`,
+        `${s.leaveHHMM}에 집에서 출발해야 해요. 현재 인천공항 ${s.flight.terminal} 혼잡도는 '${state.isCongested ? '매우 혼잡' : '원활'}'입니다.`
+      );
+    } else if (type === 'bus1hr') {
+      showPush(
+        `[버스 출발 1시간 전] ${s.boardHHMM} ${s.origin.busNo} 탑승`,
+        `${s.origin.stopName}까지 캐리어 도보 ${s.origin.walkMin}분 소요됩니다. (놓치면 다음 배차 ${s.lateBusHHMM})`
+      );
+    } else if (type === 'leave15m') {
+      showPush(
+        `🚨 [집 출발 15분 전] 여권 실물 챙기셨나요?`,
+        `${s.leaveHHMM}에 현관을 나서야 합니다! 여권, 지갑, 보조배터리 기내 소지 여부를 마지막으로 확인하세요.`
+      );
+    }
+  }
+
+  function toggleLockScreen(forceVal) {
+    state.lockScreen = typeof forceVal === 'boolean' ? forceVal : !state.lockScreen;
+    document.getElementById('phoneScreen').classList.toggle('lock-mode', state.lockScreen);
+    document.getElementById('btnLockToggle').classList.toggle('active-sim', state.lockScreen);
+    document.getElementById('btnLockToggle').textContent = state.lockScreen
+      ? '🔓 잠금화면 Live Activity 끄기'
+      : '📱 잠금화면 Live Activity 켜기';
+    updateLiveActivityView();
+  }
+
+  function cycleLiveStage() {
+    if (!state.lockScreen) toggleLockScreen(true);
+    state.liveStageIdx = (state.liveStageIdx + 1) % 4;
+    updateLiveActivityView();
+  }
+
+  function updateLiveActivityView() {
+    const s = computeSchedule();
+    document.getElementById('laFlightInfo').textContent = `✈️ ${s.flight.id} · 인천공항 ${s.flight.terminal} (${s.depHHMM})`;
+    document.getElementById('laCongestionBadge').textContent = state.isCongested ? '🔴 출국장 혼잡' : '🟢 4번 출국장 원활';
+
+    const stages = [
+      { title: '⏰ 외출 준비 및 짐 점검', sub: `미완료 필수 준비물 확인 · ${s.leaveHHMM} 집 출발`, cd: '준비 단계' },
+      { title: '🏠 집에서 현관 출발 예정', sub: `${s.leaveHHMM} 출발 · ${s.origin.stopName} 도보 ${s.origin.walkMin}분`, cd: `${Math.floor(s.remainToLeaveMin / 60)}시간 ${s.remainToLeaveMin % 60}분 전` },
+      { title: `🚌 ${s.origin.busNo} 탑승`, sub: `${s.boardHHMM} 출발 · ${s.arriveHHMM} 인천공항 도착 예정`, cd: '12분 후 도착' },
+      { title: `🏢 인천공항 ${s.flight.terminal} 도착`, sub: `카운터 ${s.flight.counter} · 가장 빠른 4번 출국장 추천`, cd: '체크인 진행' }
+    ];
+
+    const cur = stages[state.liveStageIdx];
+    document.getElementById('laStageTitle').textContent = cur.title;
+    document.getElementById('laStageSub').textContent = cur.sub;
+    document.getElementById('laCountdown').textContent = cur.cd;
+
+    for (let i = 0; i < 4; i++) {
+      document.getElementById('laStep' + i).classList.toggle('active', i === state.liveStageIdx);
+    }
+  }
+
+  // Render Views
+  function renderWizard() {
+    const s = computeSchedule();
+    if (state.wizardStep === 1) {
+      return `
+        <div class="wizard-screen">
+          <div class="step-indicator">
+            <div class="step-bar active"></div>
+            <div class="step-bar"></div>
+            <div class="step-bar"></div>
+          </div>
+          <div class="wizard-title">로그인 없이 30초 만에<br/>출국 타임라인을 만들어요</div>
+          <div class="wizard-sub">출발 공항과 항공편 정보를 선택해 주세요.</div>
+
+          <div class="field-group">
+            <span class="field-label">출발 공항 선택 (1차 출시: 인천공항 집중 지원)</span>
+            <div class="chip-grid">
+              <button class="choice-chip ${state.terminal === 'T1' ? 'selected' : ''}" onclick="selectTerminal('T1')">
+                <span>인천공항 T1</span><span>✈️</span>
+              </button>
+              <button class="choice-chip ${state.terminal === 'T2' ? 'selected' : ''}" onclick="selectTerminal('T2')">
+                <span>인천공항 T2</span><span>✈️</span>
+              </button>
+              <button class="choice-chip disabled" onclick="selectTerminal('GMP')">
+                <span>김포공항</span><span class="soon-badge">지원예정</span>
+              </button>
+              <button class="choice-chip disabled" onclick="selectTerminal('PUS')">
+                <span>김해·제주</span><span class="soon-badge">지원예정</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">편명 자동 조회 (인천공항공사 공공데이터 API 연동)</span>
+            <div class="flight-preset-list">
+              ${FLIGHTS.map(f => `
+                <div class="flight-card-opt ${state.selectedFlightId === f.id ? 'selected' : ''}" onclick="selectFlight('${f.id}')">
+                  <div>
+                    <div class="flight-code">${f.id} · ${f.dest}</div>
+                    <div class="flight-meta">${f.airline} · 인천공항 ${f.terminal} (카운터 ${f.counter})</div>
+                  </div>
+                  <div class="flight-time-badge">${f.depTime} 출발</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="wizard-footer">
+            <button class="btn-primary" onclick="openWizard(2)">다음: 출발 위치 및 교통편 →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.wizardStep === 2) {
+      return `
+        <div class="wizard-screen">
+          <div class="step-indicator">
+            <div class="step-bar active"></div>
+            <div class="step-bar active"></div>
+            <div class="step-bar"></div>
+          </div>
+          <div class="wizard-title">어디서 출발하고<br/>얼마나 일찍 도착할까요?</div>
+          <div class="wizard-sub">주변 공항버스 시간표와 지하철 경로를 즉시 역산합니다.</div>
+
+          <div class="field-group">
+            <span class="field-label">출발 위치 (카카오 로컬 무료 API 검색)</span>
+            <div class="flight-preset-list">
+              ${ORIGINS.map(o => `
+                <div class="flight-card-opt ${state.originId === o.id ? 'selected' : ''}" onclick="state.originId='${o.id}'; render();">
+                  <div>
+                    <div class="flight-code">📍 ${o.name}</div>
+                    <div class="flight-meta">${o.busNo} (${o.stopName} · 도보 ${o.walkMin}분)</div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="field-group">
+            <span class="field-label">공항 도착 희망 여유시간</span>
+            <div class="chip-row">
+              ${[
+                { min: 120, label: '2시간 전' },
+                { min: 150, label: '2.5시간 전' },
+                { min: 180, label: '3시간 전 (추천)' },
+                { min: 210, label: '3.5시간 전 (성수기)' }
+              ].map(b => `
+                <button class="choice-chip compact ${state.bufferMin === b.min ? 'selected' : ''}" onclick="state.bufferMin=${b.min}; render();">
+                  ${b.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="preview-route-box">
+            <div style="font-size:12px; font-weight:800; color:var(--primary); margin-bottom:6px;">⚡ 실시간 역산 미리보기 (${s.depHHMM} 이륙 기준)</div>
+            <div style="font-size:13px; font-weight:700; margin-bottom:3px;">🚌 추천 버스: ${s.boardHHMM} 탑승 → ${s.arriveHHMM} 공항 도착</div>
+            <div style="font-size:12px; color:var(--text-2);">🏠 집 출발: <b>${s.leaveHHMM}</b> (캐리어 도보 ${s.origin.walkMin}분 + 대기 5분 포함)</div>
+          </div>
+
+          <div class="wizard-footer">
+            <button class="btn-secondary" onclick="openWizard(1)">이전</button>
+            <button class="btn-primary" onclick="openWizard(3)">다음: 맞춤 체크리스트 →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="wizard-screen">
+        <div class="step-indicator">
+          <div class="step-bar active"></div>
+          <div class="step-bar active"></div>
+          <div class="step-bar active"></div>
+        </div>
+        <div class="wizard-title">누구와 어디로 가시나요?</div>
+        <div class="wizard-sub">여행지 규정과 동행 특성에 꼭 맞는 준비물을 자동 추천합니다.</div>
+
+        <div class="field-group">
+          <span class="field-label">여행 국가 / 권역</span>
+          <div class="chip-row">
+            ${['일본', '동남아', '미주', '유럽'].map(c => `
+              <button class="choice-chip compact ${state.country === c ? 'selected' : ''}" onclick="state.country='${c}'; buildTailoredChecklist(); render();">
+                ${c}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="field-label">동행 유형</span>
+          <div class="chip-row">
+            ${['가족·아이 동반', '혼자', '친구·연인', '출장'].map(cp => `
+              <button class="choice-chip compact ${state.companion === cp ? 'selected' : ''}" onclick="state.companion='${cp}'; buildTailoredChecklist(); render();">
+                ${cp}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="preview-route-box">
+          <div style="font-size:12px; font-weight:800; color:#059669; margin-bottom:5px;">✨ 자동 포함될 맞춤 체크리스트 예시</div>
+          <div style="font-size:12px; color:var(--text-2); line-height:1.5;">
+            • 공통: 여권 실물, 환전/트래블카드, 로밍/eSIM, 보조배터리 기내 반입<br/>
+            • <b>${state.country}</b> & <b>${state.companion}</b> 특화 필수 서류 및 준비물 자동 세팅
+          </div>
+        </div>
+
+        <div class="wizard-footer">
+          <button class="btn-secondary" onclick="openWizard(2)">이전</button>
+          <button class="btn-primary" onclick="buildTailoredChecklist(); finishWizard();">출국 타임라인 생성하기 🚀</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHomeTab() {
+    const s = computeSchedule();
+    const undoneUrgent = state.todos.filter(t => !t.done).slice(0, 2);
+    const isBus = state.transportMode === 'bus';
+
+    return `
+      <div class="section-pad">
+        ${state.isCongested ? `
+          <div class="congestion-alert busy">
+            <div>
+              <div>🚨 <b>인천공항 ${s.flight.terminal} 출국장 매우 혼잡</b> (대기 40분↑)</div>
+              <div style="font-weight:500; margin-top:2px;">${state.useEarlyBus ? '이미 안전한 앞차 스케줄이 적용되어 있어요!' : `한 대 앞선 ${s.earlyBusHHMM} 버스로 변경을 추천합니다.`}</div>
+            </div>
+            ${!state.useEarlyBus ? `<button class="congestion-action-btn" onclick="toggleEarlyBus(true)">앞차로 변경</button>` : ''}
+          </div>
+        ` : `
+          <div class="congestion-alert calm">
+            <span>🟢 <b>인천공항 ${s.flight.terminal} 출국장 원활</b> · 현재 4번 출국장이 가장 빨라요 (약 11분)</span>
+          </div>
+        `}
+
+        <!-- Hero Countdown -->
+        <div class="hero-card">
+          <div class="hero-flight-row">
+            <span><b>${s.flight.id}</b> · ${s.flight.dest} (${s.depHHMM})</span>
+            <span class="hero-pill">인천 ${s.flight.terminal}</span>
+          </div>
+          <div class="hero-next-label">🏠 집에서 출발(${s.leaveHHMM})까지 남은 시간</div>
+          <div class="hero-timer">0${Math.floor(s.remainToLeaveMin / 60)}시간 ${String(s.remainToLeaveMin % 60).padStart(2, '0')}분 24초</div>
+          <div class="hero-footer">
+            <span>${isBus ? `🚌 ${s.origin.busNo}` : '🚇 지하철+공항철도'}</span>
+            ${isBus ? `
+              <div class="mode-switch-group">
+                <button class="mode-switch-btn ${state.useEarlyBus ? 'active' : ''}" onclick="toggleEarlyBus(true)">안전 앞차 (${s.earlyBusHHMM})</button>
+                <button class="mode-switch-btn ${!state.useEarlyBus ? 'active' : ''}" onclick="toggleEarlyBus(false)">추천 (${s.recBusHHMM})</button>
+              </div>
+            ` : `
+              <button class="mode-switch-btn active" onclick="switchTab('trans')">경로 옵션 변경</button>
+            `}
+          </div>
+        </div>
+
+        <!-- Reverse Timeline -->
+        <div class="white-card">
+          <div class="card-header-row">
+            <span class="card-title">⏱️ 역산 출국 타임라인</span>
+            <span style="font-size:11.5px; color:var(--primary); font-weight:700;">이륙 ${state.bufferMin / 60}시간 전 도착 기준</span>
+          </div>
+
+          <div class="timeline-list">
+            <div class="tl-item">
+              <div class="tl-time">${s.prepHHMM}</div>
+              <div class="tl-dot"></div>
+              <div class="tl-content">
+                <div class="tl-title-row">
+                  <span class="tl-step-name">외출 준비 및 여권·짐 최종 점검</span>
+                  <button class="noti-bell ${state.notifications.prep ? 'on' : ''}" onclick="toggleNoti('prep')">
+                    🔔 ${state.notifications.prep ? '5시간전 알림' : '꺼짐'}
+                  </button>
+                </div>
+                <div class="tl-desc">보조배터리 기내 분리 · 출국장 실시간 혼잡도 브리핑</div>
+              </div>
+            </div>
+
+            <div class="tl-item">
+              <div class="tl-time">${s.leaveHHMM}</div>
+              <div class="tl-dot highlight"></div>
+              <div class="tl-content">
+                <div class="tl-title-row">
+                  <span class="tl-step-name" style="color:var(--primary-dark);">집에서 현관 출발</span>
+                  <button class="noti-bell ${state.notifications.leave ? 'on' : ''}" onclick="toggleNoti('leave')">
+                    🔔 ${state.notifications.leave ? '15분전 알림' : '꺼짐'}
+                  </button>
+                </div>
+                <div class="tl-desc">${s.origin.name} → 캐리어 도보 ${isBus ? s.origin.walkMin : s.origin.subWalkMin}분 + 대기 5분 반영</div>
+              </div>
+            </div>
+
+            <div class="tl-item">
+              <div class="tl-time">${s.boardHHMM}</div>
+              <div class="tl-dot"></div>
+              <div class="tl-content">
+                <div class="tl-title-row">
+                  <span class="tl-step-name">${isBus ? s.origin.busNo + ' 탑승' : '지하철 · 공항철도 탑승'}</span>
+                  <button class="noti-bell ${state.notifications.board ? 'on' : ''}" onclick="toggleNoti('board')">
+                    🔔 ${state.notifications.board ? '1시간전 알림' : '꺼짐'}
+                  </button>
+                </div>
+                <div class="tl-desc">
+                  ${isBus
+                    ? `${s.origin.stopName} · 약 ${s.origin.busRideMin}분 소요 (다음 차 ${s.lateBusHHMM})`
+                    : `${s.origin.subRoute} · 약 ${s.origin.subRideMin}분 소요`}
+                </div>
+              </div>
+            </div>
+
+            <div class="tl-item">
+              <div class="tl-time">${s.arriveHHMM}</div>
+              <div class="tl-dot"></div>
+              <div class="tl-content">
+                <div class="tl-title-row">
+                  <span class="tl-step-name">인천공항 ${s.flight.terminal} 도착</span>
+                  <button class="noti-bell ${state.notifications.airport ? 'on' : ''}" onclick="toggleNoti('airport')">
+                    🔔 ${state.notifications.airport ? '도착 알림' : '꺼짐'}
+                  </button>
+                </div>
+                <div class="tl-desc">체크인 카운터 ${s.flight.counter} · 환전 수령 · 추천 4번 출국장 입장</div>
+              </div>
+            </div>
+
+            <div class="tl-item">
+              <div class="tl-time">${s.depHHMM}</div>
+              <div class="tl-dot plane"></div>
+              <div class="tl-content">
+                <div class="tl-title-row">
+                  <span class="tl-step-name">🛫 ${s.flight.id} ${s.flight.dest}행 출발</span>
+                </div>
+                <div class="tl-desc">탑승 마감(${toHHMM(toMin(s.depHHMM) - 20)}) 전 게이트 도착 필수</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Priority Checklist -->
+        <div class="white-card">
+          <div class="card-header-row" style="margin-bottom:8px;">
+            <span class="card-title">🔥 지금 놓치면 안 되는 할 일</span>
+            <button onclick="switchTab('check')" style="border:none; background:none; color:var(--primary); font-size:12px; font-weight:700; cursor:pointer;">전체보기 →</button>
+          </div>
+          ${undoneUrgent.map(item => `
+            <div class="check-item ${item.done ? 'done' : ''}" onclick="toggleTodo('${item.id}')">
+              <div class="check-box">${item.done ? '✓' : ''}</div>
+              <div>
+                <div class="check-text">${item.text}</div>
+                <span class="check-tag ${item.urgent ? 'tag-urgent' : 'tag-custom'}">${item.tag}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderChecklistTab() {
+    const doneCount = state.todos.filter(t => t.done).length;
+    const totalCount = state.todos.length;
+    const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+
+    const filtered = state.todos.filter(t => state.checkFilter === 'all' || t.stage === state.checkFilter);
+
+    return `
+      <div class="section-pad">
+        <div class="white-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-size:15px; font-weight:800;">출국 준비 달성률 ${pct}%</div>
+              <div style="font-size:12px; color:var(--text-2); margin-top:2px;">맞춤 태그: <b>#${state.country}</b> <b>#${state.companion}</b></div>
+            </div>
+            <div style="font-size:18px; font-weight:800; color:var(--primary);">${doneCount}/${totalCount}</div>
+          </div>
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" style="width:${pct}%"></div>
+          </div>
+        </div>
+
+        <div class="filter-tabs">
+          ${[
+            { key: 'all', label: `전체 (${totalCount})` },
+            { key: 'pre', label: 'D-7~D-1 사전준비' },
+            { key: 'today', label: '당일 집 출발 전' },
+            { key: 'airport', label: '공항 도착 후' }
+          ].map(f => `
+            <button class="filter-tab ${state.checkFilter === f.key ? 'active' : ''}" onclick="state.checkFilter='${f.key}'; render();">
+              ${f.label}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="white-card">
+          ${filtered.map(item => `
+            <div class="check-item ${item.done ? 'done' : ''}" onclick="toggleTodo('${item.id}')">
+              <div class="check-box">${item.done ? '✓' : ''}</div>
+              <div>
+                <div class="check-text">${item.text}</div>
+                <span class="check-tag ${item.urgent ? 'tag-urgent' : (item.custom ? 'tag-custom' : 'tag-stage')}">${item.tag}</span>
+              </div>
+            </div>
+          `).join('')}
+
+          <div class="add-todo-row">
+            <input id="customTodoInput" class="input-box" style="padding:8px 11px; font-size:12.5px;" placeholder="+ 나만의 준비물 직접 추가 (예: 고데기)" onkeydown="if(event.key==='Enter') addCustomTodo()" />
+            <button onclick="addCustomTodo()" style="background:var(--primary); color:#fff; border:none; border-radius:10px; padding:0 13px; font-size:12.5px; font-weight:700; cursor:pointer;">추가</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderTransportTab() {
+    const s = computeSchedule();
+    const gates = state.isCongested
+      ? [
+          { name: '2번 출국장', wait: 340, min: 42, color: '#ef4444', status: '매우 혼잡', best: false },
+          { name: '3번 출국장', wait: 390, min: 48, color: '#ef4444', status: '매우 혼잡', best: false },
+          { name: '4번 출국장', wait: 210, min: 27, color: '#f59e0b', status: '혼잡 (상대적 최단)', best: true },
+          { name: '5번 출국장', wait: 295, min: 36, color: '#ef4444', status: '매우 혼잡', best: false }
+        ]
+      : [
+          { name: '2번 출국장', wait: 135, min: 17, color: '#3b82f6', status: '보통', best: false },
+          { name: '3번 출국장', wait: 180, min: 22, color: '#f59e0b', status: '다소 붐빔', best: false },
+          { name: '4번 출국장', wait: 82, min: 11, color: '#10b981', status: '원활', best: true },
+          { name: '5번 출국장', wait: 120, min: 15, color: '#10b981', status: '원활', best: false }
+        ];
+
+    return `
+      <div class="section-pad">
+        <div style="font-size:14.5px; font-weight:800; margin-bottom:10px;">🚌 공항버스 vs 🚇 지하철 비교 (무료 공공 API)</div>
+
+        <!-- Option 1: Airport Bus -->
+        <div class="transport-compare-card ${state.transportMode === 'bus' ? 'active-route' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:14px; font-weight:800;">🚌 ${s.origin.busNo} <span style="font-size:11px; color:var(--primary);">(캐리어 추천)</span></span>
+            <span style="font-size:12.5px; font-weight:800;">${s.origin.busFare}</span>
+          </div>
+          <div style="font-size:12px; color:var(--text-2); margin-bottom:10px;">
+            ${s.origin.stopName} (도보 ${s.origin.walkMin}분) · 환승 없이 ${s.flight.terminal} 직행 (${s.origin.busRideMin}분)
+          </div>
+
+          <div style="background:#f1f5f9; border-radius:10px; padding:9px; font-size:11.5px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; padding:3px 0; color:#059669; font-weight:700;">
+              <span>• 안전 앞차: ${s.earlyBusHHMM} 탑승</span>
+              <span>${s.earlyBusArriveHHMM} 공항 도착</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; padding:3px 0; color:var(--primary-dark); font-weight:800;">
+              <span>• 추천 배차: ${s.recBusHHMM} 탑승</span>
+              <span>${s.recBusArriveHHMM} 공항 도착</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; padding:3px 0; color:#dc2626;">
+              <span>• 다음 뒷차: ${s.lateBusHHMM} 탑승 (촉박)</span>
+              <span>${s.lateBusArriveHHMM} 공항 도착</span>
+            </div>
+          </div>
+
+          <button onclick="applyTransportMode('bus')" style="width:100%; padding:9px; border-radius:9px; border:none; font-size:12.5px; font-weight:700; cursor:pointer; background:${state.transportMode === 'bus' ? 'var(--primary)' : '#e5e7eb'}; color:${state.transportMode === 'bus' ? '#fff' : '#374151'};">
+            ${state.transportMode === 'bus' ? '✓ 현재 타임라인에 적용됨' : '공항버스로 타임라인 적용하기'}
+          </button>
+        </div>
+
+        <!-- Option 2: Subway + AREX -->
+        <div class="transport-compare-card ${state.transportMode === 'subway' ? 'active-route' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:14px; font-weight:800;">🚇 지하철 + 공항철도 <span style="font-size:11px; color:#059669;">(정시성 최고)</span></span>
+            <span style="font-size:12.5px; font-weight:800;">${s.origin.subFare}</span>
+          </div>
+          <div style="font-size:12px; color:var(--text-2); margin-bottom:10px;">
+            ${s.origin.subRoute} · ${s.subBoardHHMM} 탑승 (${s.origin.subRideMin}분 소요 · 도로 정체 무관)
+          </div>
+          <button onclick="applyTransportMode('subway')" style="width:100%; padding:9px; border-radius:9px; border:none; font-size:12.5px; font-weight:700; cursor:pointer; background:${state.transportMode === 'subway' ? 'var(--primary)' : '#e5e7eb'}; color:${state.transportMode === 'subway' ? '#fff' : '#374151'};">
+            ${state.transportMode === 'subway' ? '✓ 현재 타임라인에 적용됨' : '지하철+공항철도로 타임라인 전환'}
+          </button>
+        </div>
+
+        <!-- Incheon Airport Real-time Gate Congestion -->
+        <div class="white-card" style="margin-top:12px;">
+          <div class="card-header-row">
+            <span class="card-title">🏢 인천공항 ${s.flight.terminal} 출국장 실시간 대기 현황</span>
+            <span style="font-size:10.5px; color:var(--text-3);">1분 주기 공공데이터</span>
+          </div>
+
+          ${gates.map(g => `
+            <div class="gate-bar-row">
+              <div class="gate-label-row">
+                <span>${g.name} ${g.best ? '<span style="background:#dcfce7; color:#15803d; font-size:10px; padding:2px 6px; border-radius:5px;">⚡ 최단 추천</span>' : ''}</span>
+                <span style="color:${g.color};">${g.status} (${g.wait}명 · 약 ${g.min}분)</span>
+              </div>
+              <div class="gate-track">
+                <div class="gate-fill" style="width:${Math.min(100, Math.round(g.wait / 4.2))}%; background:${g.color};"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    const header = document.getElementById('appHeader');
+    const nav = document.getElementById('bottomNav');
+    const body = document.getElementById('appBody');
+    const s = computeSchedule();
+
+    document.getElementById('diText').textContent = `${s.flight.id} · ${s.flight.terminal}`;
+
+    if (state.inWizard) {
+      header.style.display = 'none';
+      nav.style.display = 'none';
+      body.innerHTML = renderWizard();
+      return;
+    }
+
+    header.style.display = 'flex';
+    nav.style.display = 'flex';
+
+    // Update nav active states
+    ['home', 'check', 'trans'].forEach(t => {
+      document.getElementById('nav-' + t).classList.toggle('active', state.activeTab === t);
+    });
+
+    const undoneCount = state.todos.filter(t => !t.done).length;
+    document.getElementById('navCheckLabel').textContent = undoneCount > 0 ? `체크리스트(${undoneCount})` : '체크리스트';
+
+    if (state.activeTab === 'home') body.innerHTML = renderHomeTab();
+    else if (state.activeTab === 'check') body.innerHTML = renderChecklistTab();
+    else body.innerHTML = renderTransportTab();
+
+    updateLiveActivityView();
+  }
+
+  // Init
+  buildTailoredChecklist();
+  render();
+</script>
+</body>
+</html>
