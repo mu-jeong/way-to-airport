@@ -1,0 +1,55 @@
+name: Sync Incheon Airport Data to Supabase
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '동기화 범위 선택 (all / flights / buses / congestion)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - flights
+          - buses
+          - congestion
+
+jobs:
+  sync-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Decide Sync Mode & Run Sync
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          MANUAL_MODE: ${{ inputs.mode }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            export SYNC_MODE="$MANUAL_MODE"
+          else
+            HOUR=$(date -u +%H)
+            MIN=$(date -u +%M)
+            if [ "$HOUR" = "18" ] && [ "$MIN" -lt 20 ]; then
+              export SYNC_MODE="all"
+            elif [ $((10#$HOUR % 2)) -eq 0 ] && [ "$MIN" -lt 20 ]; then
+              export SYNC_MODE="congestion"
+              node backend/scripts/sync_incheon_data.mjs
+              export SYNC_MODE="flights"
+            else
+              export SYNC_MODE="congestion"
+            fi
+          fi
+          echo "Running sync with mode: $SYNC_MODE"
+          node backend/scripts/sync_incheon_data.mjs
