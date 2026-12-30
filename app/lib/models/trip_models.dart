@@ -1,8 +1,8 @@
 import 'dart:math';
 
 enum AirportTerminal {
-  t1('T1', '인천공항 제1여객터미널'),
-  t2('T2', '인천공항 제2여객터미널');
+  t1('T1', '인천공항 제1터미널'),
+  t2('T2', '인천공항 제2터미널');
 
   final String code;
   final String fullName;
@@ -17,15 +17,15 @@ enum AirportTerminal {
 
 enum TransportMode {
   bus('공항버스'),
-  subway('지하철+공항철도');
+  subway('지하철 · 공항철도');
 
   final String label;
   const TransportMode(this.label);
 }
 
 enum ChecklistStage {
-  preTrip('pre', 'D-7~D-1 사전준비'),
-  departureDay('today', '당일 집 출발 전'),
+  preTrip('pre', '출국 전 준비'),
+  departureDay('today', '출발 당일'),
   atAirport('airport', '공항 도착 후');
 
   final String code;
@@ -38,6 +38,89 @@ enum ChecklistStage {
       orElse: () => ChecklistStage.departureDay,
     );
   }
+}
+
+/// 운수사 공식 홈페이지에서 파싱된 시내 정류장별 출발 시간표
+class CityStopTimetable {
+  final String stopName;
+  final List<String> times;
+
+  const CityStopTimetable({
+    required this.stopName,
+    required this.times,
+  });
+
+  factory CityStopTimetable.fromJson(Map<String, dynamic> json) {
+    final rawStop = (json['stop'] ?? json['stopName'] ?? '').toString().trim();
+    final rawTimes = (json['times'] as List<dynamic>? ?? [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    return CityStopTimetable(stopName: rawStop, times: rawTimes);
+  }
+
+  Map<String, dynamic> toJson() => {
+        'stop': stopName,
+        'times': times,
+      };
+}
+
+enum EntryDocType {
+  file('file'),
+  link('link');
+
+  final String code;
+  const EntryDocType(this.code);
+
+  static EntryDocType fromCode(String code) {
+    return code == 'link' ? EntryDocType.link : EntryDocType.file;
+  }
+}
+
+/// 항공기 탑승 단계에 보관하는 사전입국신고서 · 전자비자 항목 (PDF / 이미지 / 웹 링크)
+class EntryDeclarationDoc {
+  final String id;
+  final EntryDocType type;
+  final String title;
+  final String pathOrUrl;
+  final String addedAtIso;
+
+  const EntryDeclarationDoc({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.pathOrUrl,
+    required this.addedAtIso,
+  });
+
+  bool get isLink => type == EntryDocType.link;
+  bool get isPdf => !isLink && pathOrUrl.toLowerCase().endsWith('.pdf');
+  bool get isImage => !isLink && !isPdf;
+
+  String get formatBadge {
+    if (isLink) return '웹 링크';
+    if (isPdf) return 'PDF';
+    return 'QR · 이미지';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type.code,
+        'title': title,
+        'pathOrUrl': pathOrUrl,
+        'addedAtIso': addedAtIso,
+      };
+
+  factory EntryDeclarationDoc.fromJson(Map<String, dynamic> json) =>
+      EntryDeclarationDoc(
+        id: json['id'] as String? ??
+            'doc_${DateTime.now().millisecondsSinceEpoch}',
+        type: EntryDocType.fromCode(json['type'] as String? ?? 'file'),
+        title: json['title'] as String? ?? '사전입국신고서',
+        pathOrUrl: json['pathOrUrl'] as String? ?? '',
+        addedAtIso:
+            json['addedAtIso'] as String? ?? DateTime.now().toIso8601String(),
+      );
 }
 
 class FlightInfo {
@@ -128,6 +211,20 @@ class TransportStop {
   final int subwayRideMinT2;
   final int subwayTransfers;
 
+  // 인천국제공항공사 BusInformation API + 공식 홈페이지 파싱 메타데이터
+  final List<String> apiRouteStops;
+  final List<String> apiT1WeekdayTimes;
+  final List<String> apiT1WeekendTimes;
+  final List<String> apiT2WeekdayTimes;
+  final List<String> apiT2WeekendTimes;
+  final String apiT1RideLocation;
+  final String apiT2RideLocation;
+  final String apiCompany;
+  final String timetableUpdatedAt;
+  final String? directOfficialUrl;
+  final String? directOfficialLabel;
+  final List<CityStopTimetable> cityStopTimetables;
+
   const TransportStop({
     required this.id,
     required this.region,
@@ -149,6 +246,18 @@ class TransportStop {
     required this.subwayRideMinT1,
     required this.subwayRideMinT2,
     required this.subwayTransfers,
+    this.apiRouteStops = const [],
+    this.apiT1WeekdayTimes = const [],
+    this.apiT1WeekendTimes = const [],
+    this.apiT2WeekdayTimes = const [],
+    this.apiT2WeekendTimes = const [],
+    this.apiT1RideLocation = '',
+    this.apiT2RideLocation = '',
+    this.apiCompany = '',
+    this.timetableUpdatedAt = '',
+    this.directOfficialUrl,
+    this.directOfficialLabel,
+    this.cityStopTimetables = const [],
   });
 
   int busRideMinutesFor(AirportTerminal terminal) =>
@@ -156,6 +265,163 @@ class TransportStop {
 
   int subwayRideMinutesFor(AirportTerminal terminal) =>
       terminal == AirportTerminal.t2 ? subwayRideMinT2 : subwayRideMinT1;
+
+  List<String> apiWeekdayTimesFor(AirportTerminal terminal) =>
+      terminal == AirportTerminal.t2 && apiT2WeekdayTimes.isNotEmpty
+          ? apiT2WeekdayTimes
+          : apiT1WeekdayTimes;
+
+  List<String> apiWeekendTimesFor(AirportTerminal terminal) =>
+      terminal == AirportTerminal.t2 && apiT2WeekendTimes.isNotEmpty
+          ? apiT2WeekendTimes
+          : apiT1WeekendTimes;
+
+  String apiRideLocationFor(AirportTerminal terminal) =>
+      terminal == AirportTerminal.t2 ? apiT2RideLocation : apiT1RideLocation;
+
+  /// 시간표 업데이트 기준일 표시용 (예: 2026.12.29)
+  String get formattedUpdatedAt {
+    final raw = timetableUpdatedAt.trim();
+    if (raw.length >= 10) {
+      return raw.substring(0, 10).replaceAll('-', '.');
+    }
+    return '2026.12.29';
+  }
+
+  static const Map<String, String> _airportLimoCatMap = {
+    '6001': '1',
+    '6002': '2',
+    '6003': '74',
+    '6004': '10',
+    '6005': '13',
+    '6007': '14',
+    '6008': '65',
+    '6010': '16',
+    '6011': '17',
+    '6012': '18',
+    '6013': '19',
+    '6014': '20',
+    '6015': '21',
+    '6016': '22',
+    '6017': '77',
+    '6018': '66',
+    '6019': '25',
+    'N6000': '26',
+    'N6002': '80',
+  };
+
+  static const Map<String, String> _caltPageMap = {
+    '6100': '01.php',
+    '6100-1': '01-1.php',
+    '6101': '02.php',
+    '6102': '03.php',
+    '6103': '04.php',
+    '6104': '07.php',
+  };
+
+  String get _normalizedShortNo {
+    final m = RegExp(r'^([A-Za-z]?\d+(?:-\d+)?[A-Za-z]?)').firstMatch(busNo);
+    final raw = (m != null ? m.group(1)! : busNo).toUpperCase();
+    // 번들 JSON의 A4100 -> 4100 정규화
+    return raw.replaceFirst(RegExp(r'^A(?=\d{4})'), '');
+  }
+
+  /// 해당 버스 노선 번호 페이지로 바로 연결되는 운수사 공식/직결 URL
+  String get officialCityTimetableUrl {
+    if (directOfficialUrl != null && directOfficialUrl!.trim().isNotEmpty) {
+      return directOfficialUrl!.trim();
+    }
+    final no = _normalizedShortNo;
+    if (_airportLimoCatMap.containsKey(no)) {
+      return 'https://www.airportlimousine.co.kr/sub/sub01.php?cat_no=${_airportLimoCatMap[no]}';
+    }
+    if (no == 'N6001' || no == '6030') {
+      return 'https://www.airportlimousine.co.kr/sub/sub01.php?cat_no=26';
+    }
+    if (const {
+      '6006',
+      '6009',
+      '6020',
+      '6200',
+      '6300',
+      '6500',
+      '6600',
+    }.contains(no)) {
+      return 'https://www.seoulairbus.com/ko/bus/$no';
+    }
+    if (const {
+          '6701',
+          '6702',
+          '6703',
+          '6705A',
+          'N6701',
+          'N6703',
+        }.contains(no) ||
+        no.startsWith('6705')) {
+      final target = no.startsWith('6705') ? '6705A' : no;
+      return 'https://www.klimousine.com/bus/limousine.php?bus_no=$target#inner';
+    }
+    if (_caltPageMap.containsKey(no)) {
+      return 'https://www.calt.co.kr/limousine/${_caltPageMap[no]}';
+    }
+    if (RegExp(r'^N?4[012]00(-\d)?$').hasMatch(no) ||
+        apiCompany.contains('경기공항리무진')) {
+      return 'http://ggairportbus.co.kr/timetable/';
+    }
+    if (no == '6770') {
+      return 'https://www.letskorail.com/ebizprd/EbizPrdPassKtxAirportView.do';
+    }
+    if (RegExp(r'^[A-Z]?\d+').hasMatch(no)) {
+      return 'https://m.map.kakao.com/actions/searchView?q=${Uri.encodeComponent('공항버스 $no')}';
+    }
+    return 'https://m.search.naver.com/search.naver?query=${Uri.encodeComponent('인천공항버스 $busNo 시간표')}';
+  }
+
+  String get officialCityTimetableLabel {
+    if (directOfficialLabel != null &&
+        directOfficialLabel!.trim().isNotEmpty) {
+      return directOfficialLabel!.trim();
+    }
+    final no = _normalizedShortNo;
+    if (_airportLimoCatMap.containsKey(no) ||
+        no == 'N6001' ||
+        no == '6030') {
+      return '공항리무진 $busNo번 공식 시간표';
+    }
+    if (const {
+      '6006',
+      '6009',
+      '6020',
+      '6200',
+      '6300',
+      '6500',
+      '6600',
+    }.contains(no)) {
+      return '서울공항리무진 $no번 공식 시간표';
+    }
+    if (const {
+          '6701',
+          '6702',
+          '6703',
+          '6705A',
+          'N6701',
+          'N6703',
+        }.contains(no) ||
+        no.startsWith('6705')) {
+      return 'K리무진 $busNo번 공식 시간표';
+    }
+    if (_caltPageMap.containsKey(no)) {
+      return '한국도심공항 $busNo번 공식 시간표';
+    }
+    if (RegExp(r'^N?4[012]00(-\d)?$').hasMatch(no) ||
+        apiCompany.contains('경기공항리무진')) {
+      return '경기공항리무진 $busNo번 공식 시간표';
+    }
+    if (no == '6770') {
+      return '코레일 6770번 공식 시간표';
+    }
+    return '$busNo 노선 최신 운행·시간표 확인';
+  }
 
   double distanceMetersFrom(double fromLat, double fromLng) {
     const earthRadius = 6371000.0;
@@ -202,6 +468,36 @@ class TransportStop {
         subwayRideMinT1: json['subwayRideMinT1'] as int,
         subwayRideMinT2: json['subwayRideMinT2'] as int,
         subwayTransfers: json['subwayTransfers'] as int,
+        apiRouteStops: (json['apiRouteStops'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        apiT1WeekdayTimes: (json['apiT1WeekdayTimes'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        apiT1WeekendTimes: (json['apiT1WeekendTimes'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        apiT2WeekdayTimes: (json['apiT2WeekdayTimes'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        apiT2WeekendTimes: (json['apiT2WeekendTimes'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
+        apiT1RideLocation: json['apiT1RideLocation'] as String? ?? '',
+        apiT2RideLocation: json['apiT2RideLocation'] as String? ?? '',
+        apiCompany: json['apiCompany'] as String? ?? '',
+        timetableUpdatedAt: json['timetableUpdatedAt'] as String? ?? '',
+        directOfficialUrl: json['directOfficialUrl'] as String?,
+        directOfficialLabel: json['directOfficialLabel'] as String?,
+        cityStopTimetables:
+            (json['cityStopTimetables'] as List<dynamic>? ?? [])
+                .whereType<Map>()
+                .map(
+                  (e) => CityStopTimetable.fromJson(
+                    Map<String, dynamic>.from(e),
+                  ),
+                )
+                .toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -225,6 +521,19 @@ class TransportStop {
         'subwayRideMinT1': subwayRideMinT1,
         'subwayRideMinT2': subwayRideMinT2,
         'subwayTransfers': subwayTransfers,
+        'apiRouteStops': apiRouteStops,
+        'apiT1WeekdayTimes': apiT1WeekdayTimes,
+        'apiT1WeekendTimes': apiT1WeekendTimes,
+        'apiT2WeekdayTimes': apiT2WeekdayTimes,
+        'apiT2WeekendTimes': apiT2WeekendTimes,
+        'apiT1RideLocation': apiT1RideLocation,
+        'apiT2RideLocation': apiT2RideLocation,
+        'apiCompany': apiCompany,
+        'timetableUpdatedAt': timetableUpdatedAt,
+        'directOfficialUrl': directOfficialUrl,
+        'directOfficialLabel': directOfficialLabel,
+        'cityStopTimetables':
+            cityStopTimetables.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -242,6 +551,22 @@ class OriginLocation {
     required this.matchedStop,
     required this.walkMinutes,
   });
+
+  OriginLocation copyWith({
+    String? addressName,
+    double? lat,
+    double? lng,
+    TransportStop? matchedStop,
+    int? walkMinutes,
+  }) {
+    return OriginLocation(
+      addressName: addressName ?? this.addressName,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      matchedStop: matchedStop ?? this.matchedStop,
+      walkMinutes: walkMinutes ?? this.walkMinutes,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'addressName': addressName,
@@ -290,6 +615,8 @@ class ChecklistItem {
   bool get hasLink => linkUrl != null && linkUrl!.trim().isNotEmpty;
 
   ChecklistItem copyWith({
+    ChecklistStage? stage,
+    String? tag,
     bool? isDone,
     String? linkLabel,
     String? linkUrl,
@@ -298,8 +625,8 @@ class ChecklistItem {
       ChecklistItem(
         id: id,
         title: title,
-        stage: stage,
-        tag: tag,
+        stage: stage ?? this.stage,
+        tag: tag ?? this.tag,
         isUrgent: isUrgent,
         isCustom: isCustom,
         isDone: isDone ?? this.isDone,
@@ -365,6 +692,10 @@ class ReverseSchedule {
   final DateTime leaveHomeTime;
   final DateTime startPrepTime;
   final bool isOutsideBusHours;
+  final bool isCustomBusTimeActive;
+  final bool isOfficialTimetableApplied;
+  final String? matchedOfficialStopName;
+  final int effectiveBusRideMinutes;
   final List<ScheduledAlertItem> alerts;
 
   const ReverseSchedule({
@@ -379,6 +710,10 @@ class ReverseSchedule {
     required this.leaveHomeTime,
     required this.startPrepTime,
     required this.isOutsideBusHours,
+    this.isCustomBusTimeActive = false,
+    this.isOfficialTimetableApplied = false,
+    this.matchedOfficialStopName,
+    this.effectiveBusRideMinutes = 65,
     required this.alerts,
   });
 }
@@ -413,6 +748,17 @@ class TripPlan {
   final Map<String, bool> alertToggles;
   final bool ongoingBannerEnabled;
 
+  // 사용자 입력 집 위치 및 선택 탑승 정류장 · 직접 수정 버스 시각
+  final String homeAddress;
+  final bool busTimeConfirmed;
+  final String? customBusBoardingHm;
+  final String? selectedBoardingStopName;
+  final int? customBusRideMinutes;
+
+  // 항공기 탑승 단계: 모바일 탑승권 이미지 & 사전입국신고서(PDF/이미지/링크) 보관함
+  final String? boardingPassImagePath;
+  final List<EntryDeclarationDoc> entryDocuments;
+
   const TripPlan({
     required this.flight,
     required this.origin,
@@ -424,6 +770,13 @@ class TripPlan {
     required this.checklist,
     required this.alertToggles,
     this.ongoingBannerEnabled = true,
+    this.homeAddress = '',
+    this.busTimeConfirmed = true,
+    this.customBusBoardingHm,
+    this.selectedBoardingStopName,
+    this.customBusRideMinutes,
+    this.boardingPassImagePath,
+    this.entryDocuments = const [],
   });
 
   TripPlan copyWith({
@@ -437,6 +790,17 @@ class TripPlan {
     List<ChecklistItem>? checklist,
     Map<String, bool>? alertToggles,
     bool? ongoingBannerEnabled,
+    String? homeAddress,
+    bool? busTimeConfirmed,
+    String? customBusBoardingHm,
+    bool clearCustomBusBoarding = false,
+    String? selectedBoardingStopName,
+    bool clearSelectedBoardingStop = false,
+    int? customBusRideMinutes,
+    bool clearCustomBusRideMinutes = false,
+    String? boardingPassImagePath,
+    bool clearBoardingPassImage = false,
+    List<EntryDeclarationDoc>? entryDocuments,
   }) {
     return TripPlan(
       flight: flight ?? this.flight,
@@ -449,6 +813,21 @@ class TripPlan {
       checklist: checklist ?? this.checklist,
       alertToggles: alertToggles ?? this.alertToggles,
       ongoingBannerEnabled: ongoingBannerEnabled ?? this.ongoingBannerEnabled,
+      homeAddress: homeAddress ?? this.homeAddress,
+      busTimeConfirmed: busTimeConfirmed ?? this.busTimeConfirmed,
+      customBusBoardingHm: clearCustomBusBoarding
+          ? null
+          : (customBusBoardingHm ?? this.customBusBoardingHm),
+      selectedBoardingStopName: clearSelectedBoardingStop
+          ? null
+          : (selectedBoardingStopName ?? this.selectedBoardingStopName),
+      customBusRideMinutes: clearCustomBusRideMinutes
+          ? null
+          : (customBusRideMinutes ?? this.customBusRideMinutes),
+      boardingPassImagePath: clearBoardingPassImage
+          ? null
+          : (boardingPassImagePath ?? this.boardingPassImagePath),
+      entryDocuments: entryDocuments ?? this.entryDocuments,
     );
   }
 
@@ -463,6 +842,13 @@ class TripPlan {
         'checklist': checklist.map((e) => e.toJson()).toList(),
         'alertToggles': alertToggles,
         'ongoingBannerEnabled': ongoingBannerEnabled,
+        'homeAddress': homeAddress,
+        'busTimeConfirmed': busTimeConfirmed,
+        'customBusBoardingHm': customBusBoardingHm,
+        'selectedBoardingStopName': selectedBoardingStopName,
+        'customBusRideMinutes': customBusRideMinutes,
+        'boardingPassImagePath': boardingPassImagePath,
+        'entryDocuments': entryDocuments.map((e) => e.toJson()).toList(),
       };
 
   factory TripPlan.fromJson(Map<String, dynamic> json) {
@@ -485,6 +871,20 @@ class TripPlan {
           .toList(),
       alertToggles: rawToggles.map((k, v) => MapEntry(k, v == true)),
       ongoingBannerEnabled: json['ongoingBannerEnabled'] as bool? ?? true,
+      homeAddress: json['homeAddress'] as String? ?? '',
+      busTimeConfirmed: json['busTimeConfirmed'] as bool? ?? true,
+      customBusBoardingHm: json['customBusBoardingHm'] as String?,
+      selectedBoardingStopName: json['selectedBoardingStopName'] as String?,
+      customBusRideMinutes: json['customBusRideMinutes'] as int?,
+      boardingPassImagePath: json['boardingPassImagePath'] as String?,
+      entryDocuments: (json['entryDocuments'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map(
+            (e) => EntryDeclarationDoc.fromJson(
+              Map<String, dynamic>.from(e),
+            ),
+          )
+          .toList(),
     );
   }
 }

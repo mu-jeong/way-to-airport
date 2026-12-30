@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../config/app_config.dart';
 import '../controllers/trip_controller.dart';
 import '../models/trip_models.dart';
+import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 
 class ChecklistTab extends StatefulWidget {
@@ -14,7 +15,19 @@ class ChecklistTab extends StatefulWidget {
 }
 
 class _ChecklistTabState extends State<ChecklistTab> {
+  static const List<String> _customCategories = [
+    '준비물',
+    '서류·여권',
+    '수하물',
+    '환전·결제',
+    '의약품',
+    '전자기기',
+    '기타',
+  ];
+
   ChecklistStage? _selectedFilter;
+  ChecklistStage _newItemStage = ChecklistStage.departureDay;
+  String _newItemCategory = '준비물';
   final TextEditingController _addCtrl = TextEditingController();
 
   @override
@@ -28,10 +41,182 @@ class _ChecklistTabState extends State<ChecklistTab> {
     if (text.isEmpty) return;
     widget.controller.addCustomChecklistItem(
       title: text,
-      stage: _selectedFilter ?? ChecklistStage.departureDay,
+      stage: _newItemStage,
+      categoryTag: _newItemCategory,
     );
     _addCtrl.clear();
     FocusScope.of(context).unfocus();
+  }
+
+  void _openEditCustomCategorySheet(ChecklistItem item) {
+    ChecklistStage tempStage = item.stage;
+    String tempCategory = _customCategories.contains(item.tag)
+        ? item.tag
+        : _customCategories.first;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: AppColors.line,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      item.title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      '확인할 시점 (단계)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.subInk,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: ChecklistStage.values.map((st) {
+                        final active = tempStage == st;
+                        return GestureDetector(
+                          onTap: () => setModalState(() => tempStage = st),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? AppColors.primarySoft
+                                  : AppColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: active
+                                    ? AppColors.primary
+                                    : Colors.transparent,
+                                width: 1.3,
+                              ),
+                            ),
+                            child: Text(
+                              st.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: active
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: active
+                                    ? AppColors.primaryDark
+                                    : AppColors.subInk,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      '카테고리 분류',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.subInk,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _customCategories.map((cat) {
+                        final active = tempCategory == cat;
+                        return GestureDetector(
+                          onTap: () => setModalState(() => tempCategory = cat),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? AppColors.ink
+                                  : AppColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              cat,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: active
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: active ? Colors.white : AppColors.subInk,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: () {
+                          widget.controller.updateCustomChecklistCategory(
+                            itemId: item.id,
+                            stage: tempStage,
+                            categoryTag: tempCategory,
+                          );
+                          Navigator.pop(ctx);
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: const Text(
+                          '카테고리 변경 저장',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -41,7 +226,6 @@ class _ChecklistTabState extends State<ChecklistTab> {
     final doneCount = all.where((e) => e.isDone).length;
     final totalCount = all.length;
     final progress = totalCount == 0 ? 0.0 : doneCount / totalCount;
-    final pct = (progress * 100).round();
 
     final roamingUndone = all.any(
       (e) => e.id == 'core_roaming' && !e.isDone,
@@ -55,16 +239,11 @@ class _ChecklistTabState extends State<ChecklistTab> {
       children: [
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             children: [
-              // 상단 달성률 카드
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
+              // 상단 달성 현황 카드
+              CleanCard(
+                padding: const EdgeInsets.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -74,20 +253,20 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '출국 준비 달성률 $pct%',
-                              style: const TextStyle(
-                                fontSize: 16,
+                            const Text(
+                              '출국 준비 현황',
+                              style: TextStyle(
+                                fontSize: 17,
                                 fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 4),
                             Text(
-                              '맞춤 추천: #${plan.countryTag}  #${plan.companionTag}',
+                              '${plan.countryTag} · ${plan.companionTag} 맞춤 리스트',
                               style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF2563EB),
-                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: AppColors.subInk,
                               ),
                             ),
                           ],
@@ -95,101 +274,90 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         Text(
                           '$doneCount / $totalCount',
                           style: const TextStyle(
-                            fontSize: 20,
+                            fontSize: 22,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF2563EB),
+                            color: AppColors.primary,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(99),
                       child: LinearProgressIndicator(
                         value: progress,
-                        minHeight: 9,
-                        backgroundColor: const Color(0xFFE5E7EB),
-                        color: const Color(0xFF2563EB),
+                        minHeight: 8,
+                        backgroundColor: AppColors.surfaceSubtle,
+                        color: AppColors.primary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
 
-              // eSIM / 유심 미완료 시 빠른 유심사 제휴 배너
+              // eSIM 미완료 시 유심사 제휴 카드
               if (roamingUndone) ...[
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
+                CleanCard(
+                  color: AppColors.primarySoft,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 15,
+                  ),
                   onTap: () => LinkLauncher.open(
                     context,
                     AppConfig.usimsaAffiliateUrl,
                   ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFEFF6FF), Color(0xFFE0F2FE)],
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '해외 데이터 로밍 · eSIM 준비하셨나요?',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '유심사에서 여행지 eSIM을 공항 가기 전 간편하게 구매할 수 있어요'
+                                  .keepAll,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.subInk,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF93C5FD)),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.sim_card_download_outlined,
-                          color: Color(0xFF1D4ED8),
-                        ),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '해외 eSIM · 유심 아직 준비 전이신가요?',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF1E3A8A),
-                                ),
-                              ),
-                              Text(
-                                '유심사에서 여행 국가 eSIM을 공항 도착 전 간편하게 준비하세요.',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: Color(0xFF1D4ED8),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.open_in_new,
-                          size: 17,
-                          color: Color(0xFF1D4ED8),
-                        ),
-                      ],
-                    ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.primaryDark,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
               ],
 
-              // 시점 필터 칩
+              // 시기별 커스텀 필 필터
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    _filterChip(null, '전체 ($totalCount)'),
-                    const SizedBox(width: 6),
+                    _stagePill(null, '전체 $totalCount'),
+                    const SizedBox(width: 8),
                     ...ChecklistStage.values.map((st) {
                       final cnt = all.where((e) => e.stage == st).length;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: _filterChip(st, '${st.label} ($cnt)'),
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _stagePill(st, '${st.label} $cnt'),
                       );
                     }),
                   ],
@@ -197,20 +365,16 @@ class _ChecklistTabState extends State<ChecklistTab> {
               ),
               const SizedBox(height: 12),
 
-              // 체크리스트 목록 (외부 공식 링크 및 유심사 제휴 버튼 연동)
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
+              // 체크리스트 카드
+              CleanCard(
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 child: filtered.isEmpty
                     ? const Padding(
-                        padding: EdgeInsets.all(24),
+                        padding: EdgeInsets.all(28),
                         child: Center(
                           child: Text(
-                            '해당 단계에 등록된 할 일이 없습니다.',
-                            style: TextStyle(color: Color(0xFF9CA3AF)),
+                            '등록된 항목이 없어요.',
+                            style: TextStyle(color: AppColors.muted),
                           ),
                         ),
                       )
@@ -218,86 +382,116 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, _) =>
-                            const Divider(height: 1, color: Color(0xFFF3F4F6)),
+                        separatorBuilder: (_, _) => const Divider(
+                          height: 1,
+                          indent: 52,
+                          color: AppColors.lineLight,
+                        ),
                         itemBuilder: (context, index) {
                           final item = filtered[index];
+                          final isUserCustom = item.id.startsWith('user_');
                           return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 6,
-                            ),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Checkbox(
-                                  value: item.isDone,
-                                  activeColor: const Color(0xFF2563EB),
-                                  onChanged: (_) => widget.controller
+                                GestureDetector(
+                                  onTap: () => widget.controller
                                       .toggleChecklistItem(item.id),
-                                ),
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () => widget.controller
-                                        .toggleChecklistItem(item.id),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(
-                                        top: 8,
-                                        bottom: 4,
-                                        right: 6,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.title,
-                                            style: TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w600,
-                                              decoration: item.isDone
-                                                  ? TextDecoration.lineThrough
-                                                  : null,
-                                              color: item.isDone
-                                                  ? const Color(0xFF9CA3AF)
-                                                  : const Color(0xFF111827),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 5),
-                                          Wrap(
-                                            spacing: 6,
-                                            runSpacing: 4,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            children: [
-                                              _tagBadge(item),
-                                              Text(
-                                                item.stage.label,
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Color(0xFF9CA3AF),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          if (item.hasLink) ...[
-                                            const SizedBox(height: 8),
-                                            _buildActionLinkButton(
-                                              context,
-                                              item,
-                                            ),
-                                          ],
-                                        ],
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    width: 24,
+                                    height: 24,
+                                    margin: const EdgeInsets.only(top: 1),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: item.isDone
+                                          ? AppColors.primary
+                                          : Colors.transparent,
+                                      border: Border.all(
+                                        color: item.isDone
+                                            ? AppColors.primary
+                                            : AppColors.line,
+                                        width: 2,
                                       ),
                                     ),
+                                    child: item.isDone
+                                        ? const Icon(
+                                            Icons.check_rounded,
+                                            size: 15,
+                                            color: Colors.white,
+                                          )
+                                        : null,
                                   ),
                                 ),
-                                if (item.id.startsWith('user_'))
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      GestureDetector(
+                                        onTap: () => widget.controller
+                                            .toggleChecklistItem(item.id),
+                                        child: Text(
+                                          item.title.keepAll,
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.4,
+                                            decoration: item.isDone
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                            color: item.isDone
+                                                ? AppColors.muted
+                                                : AppColors.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      GestureDetector(
+                                        onTap: isUserCustom
+                                            ? () => _openEditCustomCategorySheet(
+                                                  item,
+                                                )
+                                            : null,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            _tagLabel(item),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              item.stage.label,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                color: AppColors.muted,
+                                              ),
+                                            ),
+                                            if (isUserCustom) ...[
+                                              const SizedBox(width: 4),
+                                              const Icon(
+                                                Icons.edit_outlined,
+                                                size: 12,
+                                                color: AppColors.muted,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      if (item.hasLink) ...[
+                                        const SizedBox(height: 10),
+                                        _buildActionLinkButton(context, item),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                if (isUserCustom)
                                   IconButton(
+                                    visualDensity: VisualDensity.compact,
                                     icon: const Icon(
-                                      Icons.delete_outline,
+                                      Icons.close_rounded,
                                       size: 18,
-                                      color: Color(0xFF9CA3AF),
+                                      color: AppColors.muted,
                                     ),
                                     onPressed: () => widget.controller
                                         .removeChecklistItem(item.id),
@@ -312,46 +506,146 @@ class _ChecklistTabState extends State<ChecklistTab> {
           ),
         ),
 
-        // 하단 커스텀 준비물 추가 입력 바
+        // 하단 개인 준비물 추가 바 (확인 단계 + 카테고리 선택 지원)
         Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
           decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.lineLight)),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _addCtrl,
-                  decoration: InputDecoration(
-                    hintText: '+ 나만의 준비물 추가 (예: 고데기, 상비약)',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 11,
+              // 1. 시점(단계) + 카테고리 선택 가로 스크롤 바
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ...ChecklistStage.values.map((st) {
+                      final active = _newItemStage == st;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: GestureDetector(
+                          onTap: () => setState(() => _newItemStage = st),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? AppColors.primarySoft
+                                  : AppColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: active
+                                    ? AppColors.primary
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            child: Text(
+                              st.label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: active
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: active
+                                    ? AppColors.primaryDark
+                                    : AppColors.subInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    Container(
+                      width: 1,
+                      height: 16,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      color: AppColors.line,
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onSubmitted: (_) => _submitNewTodo(),
+                    ..._customCategories.map((cat) {
+                      final active = _newItemCategory == cat;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: GestureDetector(
+                          onTap: () => setState(() => _newItemCategory = cat),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? AppColors.ink
+                                  : AppColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              cat,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: active
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: active ? Colors.white : AppColors.subInk,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: _submitNewTodo,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 11,
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _addCtrl,
+                      style: const TextStyle(fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText:
+                            '[${_newItemStage.label} · $_newItemCategory] 항목 추가',
+                        hintStyle: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.muted,
+                        ),
+                        filled: true,
+                        fillColor: AppColors.surfaceSubtle,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      onSubmitted: (_) => _submitNewTodo(),
+                    ),
                   ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 44,
+                    child: FilledButton(
+                      onPressed: _submitNewTodo,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.ink,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        '추가',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
-                ),
-                child: const Text('추가'),
+                ],
               ),
             ],
           ),
@@ -361,103 +655,102 @@ class _ChecklistTabState extends State<ChecklistTab> {
   }
 
   Widget _buildActionLinkButton(BuildContext context, ChecklistItem item) {
-    final label = item.linkLabel ?? '관련 사이트 바로가기';
-    if (item.isHighlightLink) {
-      return InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => LinkLauncher.open(context, item.linkUrl!),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xFF2563EB),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.open_in_new, size: 13, color: Colors.white),
-            ],
-          ),
-        ),
-      );
-    }
+    final label = item.linkLabel ?? '바로가기';
+    final highlight = item.isHighlightLink || item.id == 'core_checkin';
 
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       onTap: () => LinkLauncher.open(context, item.linkUrl!),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFCBD5E1)),
+          color: highlight ? AppColors.primarySoft : AppColors.surfaceSubtle,
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.link, size: 14, color: Color(0xFF2563EB)),
-            const SizedBox(width: 5),
             Text(
               label,
-              style: const TextStyle(
-                color: Color(0xFF1E40AF),
-                fontSize: 11.5,
+              style: TextStyle(
+                color: highlight ? AppColors.primaryDark : AppColors.subInk,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.open_in_new, size: 12, color: Color(0xFF64748B)),
+            const SizedBox(width: 5),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 13,
+              color: highlight ? AppColors.primaryDark : AppColors.muted,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _filterChip(ChecklistStage? stage, String label) {
+  Widget _stagePill(ChecklistStage? stage, String label) {
     final selected = _selectedFilter == stage;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      selectedColor: const Color(0xFF111827),
-      backgroundColor: Colors.white,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        color: selected ? Colors.white : const Color(0xFF4B5563),
+    return GestureDetector(
+      onTap: () => setState(() {
+        _selectedFilter = stage;
+        if (stage != null) {
+          _newItemStage = stage;
+        }
+      }),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.ink : AppColors.surface,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : AppColors.subInk,
+          ),
+        ),
       ),
-      onSelected: (_) => setState(() => _selectedFilter = stage),
     );
   }
 
-  Widget _tagBadge(ChecklistItem item) {
-    Color bg = const Color(0xFFF3F4F6);
-    Color fg = const Color(0xFF4B5563);
+  Widget _tagLabel(ChecklistItem item) {
+    final cleanTag = item.tag
+        .replaceAll(
+          RegExp(
+            r'[\u{1F1E6}-\u{1F1FF}\u{1F300}-\u{1FAFF}✨]|\s+',
+            unicode: true,
+          ),
+          ' ',
+        )
+        .trim();
+
+    Color bg = AppColors.surfaceSubtle;
+    Color fg = AppColors.subInk;
     if (item.isUrgent) {
-      bg = const Color(0xFFFEF2F2);
-      fg = const Color(0xFFDC2626);
-    } else if (item.isCustom || item.isHighlightLink) {
-      bg = const Color(0xFFEFF6FF);
-      fg = const Color(0xFF2563EB);
+      bg = AppColors.redSoft;
+      fg = AppColors.red;
+    } else if (item.isHighlightLink || item.id == 'core_checkin') {
+      bg = AppColors.primarySoft;
+      fg = AppColors.primaryDark;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        item.tag,
-        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: fg),
+        cleanTag.isEmpty ? item.tag : cleanTag,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
       ),
     );
   }

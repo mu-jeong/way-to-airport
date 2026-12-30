@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../controllers/trip_controller.dart';
+import '../theme/app_theme.dart';
 import 'checklist_tab.dart';
 import 'home_timeline_tab.dart';
 import 'onboarding_wizard_screen.dart';
@@ -33,28 +34,28 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final undoneCount = plan.checklist.where((e) => !e.isDone).length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F6F9),
+      backgroundColor: AppColors.canvas,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-          '✈️ 공항가는길',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18.5),
-        ),
+        backgroundColor: AppColors.surface,
+        title: const Text('공항가는길'),
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: () => setState(() => _editingTrip = true),
-            icon: const Icon(Icons.edit_calendar, size: 17),
-            label: const Text(
-              '여정 수정',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+            child: const Text(
+              '여정 변경',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+                color: AppColors.subInk,
+              ),
             ),
           ),
           IconButton(
-            tooltip: '여정 초기화',
-            icon: const Icon(Icons.more_vert),
+            tooltip: '더보기',
+            icon: const Icon(Icons.more_horiz_rounded, color: AppColors.subInk),
             onPressed: () => _openMenuSheet(context),
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: IndexedStack(
@@ -69,36 +70,58 @@ class _MainShellScreenState extends State<MainShellScreen> {
           TransportCongestionTab(controller: widget.controller),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFDBEAFE),
-        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.schedule_outlined),
-            selectedIcon: Icon(Icons.schedule, color: Color(0xFF1D4ED8)),
-            label: '타임라인',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: undoneCount > 0,
-              label: Text('$undoneCount'),
-              child: const Icon(Icons.checklist_outlined),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.lineLight)),
+        ),
+        child: NavigationBar(
+          height: 64,
+          selectedIndex: _tabIndex,
+          backgroundColor: AppColors.surface,
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: AppColors.primarySoft,
+          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.schedule_rounded, color: AppColors.muted),
+              selectedIcon: Icon(
+                Icons.schedule_rounded,
+                color: AppColors.primary,
+              ),
+              label: '일정',
             ),
-            selectedIcon: Badge(
-              isLabelVisible: undoneCount > 0,
-              label: Text('$undoneCount'),
-              child: const Icon(Icons.checklist, color: Color(0xFF1D4ED8)),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: undoneCount > 0,
+                backgroundColor: AppColors.primary,
+                label: Text('$undoneCount'),
+                child: const Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: AppColors.muted,
+                ),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: undoneCount > 0,
+                backgroundColor: AppColors.primary,
+                label: Text('$undoneCount'),
+                child: const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.primary,
+                ),
+              ),
+              label: '체크리스트',
             ),
-            label: '체크리스트',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.directions_bus_outlined),
-            selectedIcon: Icon(Icons.directions_bus, color: Color(0xFF1D4ED8)),
-            label: '교통·혼잡도',
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.directions_bus_outlined, color: AppColors.muted),
+              selectedIcon: Icon(
+                Icons.directions_bus_rounded,
+                color: AppColors.primary,
+              ),
+              label: '교통 · 혼잡도',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -106,47 +129,65 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void _openMenuSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(
-                  Icons.edit_calendar,
-                  color: Color(0xFF2563EB),
-                ),
-                title: const Text(
-                  '출국 여정 다시 설정하기',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text('항공편 시각·공항버스 노선·여행 국가 변경'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() => _editingTrip = true);
-                },
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.delete_forever, color: Colors.red),
-                title: const Text(
-                  '현재 여정 및 예약 알림 초기화',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.red,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.line,
+                    borderRadius: BorderRadius.circular(99),
                   ),
                 ),
-                subtitle: const Text('저장된 여정과 로컬 알림을 모두 지웁니다.'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await widget.controller.resetTrip();
-                },
-              ),
-            ],
+                ListTile(
+                  leading: const Icon(
+                    Icons.edit_calendar_rounded,
+                    color: AppColors.ink,
+                  ),
+                  title: const Text(
+                    '출국 여정 다시 설정',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  subtitle: const Text('항공편 시각, 공항버스 노선, 여행 지역 변경'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _editingTrip = true);
+                  },
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.red,
+                  ),
+                  title: const Text(
+                    '여정 및 예약 알림 초기화',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.red,
+                    ),
+                  ),
+                  subtitle: const Text('저장된 일정과 예약된 알림을 모두 지웁니다'),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await widget.controller.resetTrip();
+                  },
+                ),
+              ],
+            ),
           ),
         );
       },

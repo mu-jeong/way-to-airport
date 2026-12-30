@@ -15,6 +15,36 @@ class FlightSearchResult {
   });
 }
 
+class _ParsedApiBusMeta {
+  final List<String> routeStops;
+  final List<String> t1Weekday;
+  final List<String> t1Weekend;
+  final List<String> t2Weekday;
+  final List<String> t2Weekend;
+  final String t1RideLo;
+  final String t2RideLo;
+  final String company;
+  final String updatedAt;
+  final String? officialUrl;
+  final String? officialLabel;
+  final List<CityStopTimetable> cityTimetables;
+
+  const _ParsedApiBusMeta({
+    this.routeStops = const [],
+    this.t1Weekday = const [],
+    this.t1Weekend = const [],
+    this.t2Weekday = const [],
+    this.t2Weekend = const [],
+    this.t1RideLo = '',
+    this.t2RideLo = '',
+    this.company = '',
+    this.updatedAt = '',
+    this.officialUrl,
+    this.officialLabel,
+    this.cityTimetables = const [],
+  });
+}
+
 class PublicApiService {
   List<TransportStop>? _bundledStops;
   List<TransportStop>? _mergedStopsCache;
@@ -41,8 +71,82 @@ class PublicApiService {
   String get _cleanSupabaseBase =>
       AppConfig.supabaseUrl.trim().replaceAll(RegExp(r'/$'), '');
 
-  /// 전체 공항버스 목록 조회:
-  /// 앱 내장 75개 실제 운행 노선 + (운영자 Supabase 연결 시) 주기적으로 동기화된 최신 노선 정보 자동 병합
+  List<String> _parseTimeArray(String raw) {
+    if (raw.trim().isEmpty) return [];
+    final matches = RegExp(r'(\d{2}):?(\d{2})').allMatches(raw);
+    final formatted = <String>[];
+    final seen = <String>{};
+    for (final m in matches) {
+      var hh = int.tryParse(m.group(1)!) ?? 0;
+      final mm = m.group(2)!;
+      if (hh == 24) hh = 0;
+      final str = '${hh.toString().padLeft(2, '0')}:$mm';
+      if (seen.add(str)) {
+        formatted.add(str);
+      }
+    }
+    formatted.sort();
+    return formatted;
+  }
+
+  _ParsedApiBusMeta _parseRouteInfoColumn(
+    String rawRouteInfo, {
+    String fallbackUpdatedAt = '',
+  }) {
+    final trimmed = rawRouteInfo.trim();
+    if (trimmed.isEmpty) {
+      return _ParsedApiBusMeta(updatedAt: fallbackUpdatedAt);
+    }
+
+    if (trimmed.startsWith('{')) {
+      try {
+        final map = jsonDecode(trimmed) as Map<String, dynamic>;
+        final stopsStr = (map['stops'] ?? '').toString();
+        final stops = stopsStr
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        final parsedCityTables =
+            (map['cityTimetables'] as List<dynamic>? ?? [])
+                .whereType<Map>()
+                .map(
+                  (e) => CityStopTimetable.fromJson(
+                    Map<String, dynamic>.from(e),
+                  ),
+                )
+                .where((e) => e.stopName.isNotEmpty && e.times.isNotEmpty)
+                .toList();
+        final updatedRaw = (map['updatedAt'] ?? '').toString().trim();
+        return _ParsedApiBusMeta(
+          routeStops: stops,
+          t1Weekday: _parseTimeArray((map['t1Weekday'] ?? '').toString()),
+          t1Weekend: _parseTimeArray((map['t1Weekend'] ?? '').toString()),
+          t2Weekday: _parseTimeArray((map['t2Weekday'] ?? '').toString()),
+          t2Weekend: _parseTimeArray((map['t2Weekend'] ?? '').toString()),
+          t1RideLo: (map['t1RideLo'] ?? '').toString().trim(),
+          t2RideLo: (map['t2RideLo'] ?? '').toString().trim(),
+          company: (map['company'] ?? '').toString().trim(),
+          updatedAt: updatedRaw.isNotEmpty ? updatedRaw : fallbackUpdatedAt,
+          officialUrl: (map['officialUrl'] as String?)?.trim(),
+          officialLabel: (map['officialLabel'] as String?)?.trim(),
+          cityTimetables: parsedCityTables,
+        );
+      } catch (_) {}
+    }
+
+    final stops = trimmed
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    return _ParsedApiBusMeta(
+      routeStops: stops,
+      updatedAt: fallbackUpdatedAt,
+    );
+  }
+
+  /// 전체 공항버스 목록 조회 (인천공항공사 실제 API 데이터 병합)
   Future<List<TransportStop>> getAllAirportBuses() async {
     final baseStops = await _loadBundledStops();
     if (!AppConfig.isSupabaseConfigured) {
@@ -69,22 +173,39 @@ class PublicApiService {
 
           for (final raw in rows) {
             final row = raw as Map<String, dynamic>;
-            final busNo = (row['bus_no'] ?? '').toString().trim();
-            if (busNo.isEmpty) continue;
-            final key = busNo.toUpperCase();
-            final routeInfo = (row['route_info'] ?? '').toString();
-            final extraKw = routeInfo
-                .split(RegExp(r'[,/\-\s]+'))
+            final rawBusNo = (row['bus_no'] ?? '').toString().trim();
+            if (rawBusNo.isEmpty) continue;
+
+            final baseNoMatch = RegExp(
+              r'^([A-Za-z]?\d+(?:-\d+)?[A-Za-z]?)',
+            ).firstMatch(rawBusNo);
+            final normalizedNo = baseNoMatch != null
+                ? baseNoMatch.group(1)!.toUpperCase()
+                : rawBusNo.toUpperCase();
+
+            final rowUpdatedIso = (row['updated_at'] ?? '').toString();
+            final fallbackUpdated = rowUpdatedIso.length >= 10
+                ? rowUpdatedIso.substring(0, 10)
+                : '';
+            final meta = _parseRouteInfoColumn(
+              (row['route_info'] ?? '').toString(),
+              fallbackUpdatedAt: fallbackUpdated,
+            );
+            final cityStopNames = meta.cityTimetables
+                .map((e) => e.stopName)
+                .toList();
+            final extraKw = [...meta.routeStops, ...cityStopNames]
+                .expand((s) => s.split(RegExp(r'[/\-\s()]+')))
                 .where((w) => w.trim().length >= 2)
                 .toList();
 
-            if (mergedMap.containsKey(key)) {
-              final ex = mergedMap[key]!;
-              mergedMap[key] = TransportStop(
+            if (mergedMap.containsKey(normalizedNo)) {
+              final ex = mergedMap[normalizedNo]!;
+              mergedMap[normalizedNo] = TransportStop(
                 id: ex.id,
                 region: ex.region,
                 stationName: ex.stationName,
-                keywords: {...ex.keywords, ...extraKw}.toList(),
+                keywords: {...ex.keywords, rawBusNo, ...extraKw}.toList(),
                 lat: ex.lat,
                 lng: ex.lng,
                 busNo: ex.busNo,
@@ -101,31 +222,59 @@ class PublicApiService {
                 subwayRideMinT1: ex.subwayRideMinT1,
                 subwayRideMinT2: ex.subwayRideMinT2,
                 subwayTransfers: ex.subwayTransfers,
+                apiRouteStops: meta.routeStops,
+                apiT1WeekdayTimes: meta.t1Weekday,
+                apiT1WeekendTimes: meta.t1Weekend,
+                apiT2WeekdayTimes: meta.t2Weekday,
+                apiT2WeekendTimes: meta.t2Weekend,
+                apiT1RideLocation: meta.t1RideLo,
+                apiT2RideLocation: meta.t2RideLo,
+                apiCompany: meta.company,
+                timetableUpdatedAt: meta.updatedAt,
+                directOfficialUrl: meta.officialUrl,
+                directOfficialLabel: meta.officialLabel,
+                cityStopTimetables: meta.cityTimetables,
               );
-            } else {
+            } else if (!mergedMap.containsKey(rawBusNo.toUpperCase())) {
               final region = (row['region'] ?? '지방').toString();
-              mergedMap[key] = TransportStop(
-                id: 'sb_$busNo',
+              final displayNo = baseNoMatch != null
+                  ? baseNoMatch.group(1)!
+                  : rawBusNo;
+              mergedMap[rawBusNo.toUpperCase()] = TransportStop(
+                id: 'sb_$rawBusNo',
                 region: region,
                 stationName:
-                    (row['station_name'] ?? '$region 공항버스 ($busNo)').toString(),
-                keywords: [busNo, region, ...extraKw],
+                    (row['station_name'] ?? '$region 공항버스 ($displayNo)')
+                        .toString(),
+                keywords: [rawBusNo, displayNo, region, ...extraKw],
                 lat: 37.55468,
                 lng: 126.97173,
-                busNo: busNo,
-                busType: (row['bus_type'] ?? '공항리무진').toString(),
+                busNo: displayNo,
+                busType: (row['bus_type'] ?? '공항버스').toString(),
                 fare: (row['fare'] as int?) ?? 17000,
                 firstBus: (row['first_bus'] as String?) ?? '04:30',
                 lastBus: (row['last_bus'] as String?) ?? '20:30',
                 intervalMin: (row['interval_min'] as int?) ?? 30,
                 rideMinT1: 75,
                 rideMinT2: 92,
-                subwayStation: '서울역/공항철도',
+                subwayStation: '서울역 · 공항철도',
                 subwayRoute: '인근 전철역 → 공항철도 환승',
                 subwayFare: 4750,
                 subwayRideMinT1: 70,
                 subwayRideMinT2: 78,
                 subwayTransfers: 1,
+                apiRouteStops: meta.routeStops,
+                apiT1WeekdayTimes: meta.t1Weekday,
+                apiT1WeekendTimes: meta.t1Weekend,
+                apiT2WeekdayTimes: meta.t2Weekday,
+                apiT2WeekendTimes: meta.t2Weekend,
+                apiT1RideLocation: meta.t1RideLo,
+                apiT2RideLocation: meta.t2RideLo,
+                apiCompany: meta.company,
+                timetableUpdatedAt: meta.updatedAt,
+                directOfficialUrl: meta.officialUrl,
+                directOfficialLabel: meta.officialLabel,
+                cityStopTimetables: meta.cityTimetables,
               );
             }
           }
@@ -134,14 +283,11 @@ class PublicApiService {
           return _mergedStopsCache!;
         }
       }
-    } catch (_) {
-      // 오프라인 또는 네트워크 지연 시 내장 75개 전 노선 반환
-    }
+    } catch (_) {}
 
     return baseStops;
   }
 
-  /// 권역 필터(전체/서울/경기/인천/심야/지방) + 버스번호·동네·역 통합 검색
   Future<List<OriginLocation>> searchOrigins({
     required String query,
     String regionFilter = '전체',
@@ -174,7 +320,6 @@ class PublicApiService {
         .toList();
   }
 
-  /// 운영자 Supabase DB(`flight_departures`)에서 항공편 스케줄 조회 (사용자 API 키 불필요 · 더미 0%)
   Future<FlightSearchResult> searchFlightsByCode({
     required String flightCode,
     required DateTime departureDate,
@@ -182,26 +327,23 @@ class PublicApiService {
     final normalized = flightCode.toUpperCase().replaceAll(' ', '');
     if (normalized.isEmpty) {
       return const FlightSearchResult(
-        errorMessage: '항공편명(예: KE703, OZ102, 7C1101)을 입력해 주세요.',
+        errorMessage: '조회할 항공편명(예: KE703, OZ102)을 입력해 주세요.',
       );
     }
 
     if (!AppConfig.isSupabaseConfigured) {
       return const FlightSearchResult(
-        errorMessage:
-            '현재 항공편 자동 조회 DB 연결 전입니다. 위에서 출발 터미널(T1/T2)과 항공권 출발 시각을 직접 선택해 진행해 주세요.',
+        errorMessage: '항공편 운항 정보를 연결하는 중입니다. 출발 터미널과 시각을 직접 선택해 주세요.',
       );
     }
 
     try {
       final targetYmd = DateFormat('yyyyMMdd').format(departureDate);
-      // 1차: 선택한 날짜 + 편명 검색
       var rows = await _querySupabaseFlights(
         normalizedCode: normalized,
         scheduleDate: targetYmd,
       );
 
-      // 2차: D+6 이후 먼 미래 날짜를 선택한 경우, 최근 동기화된 주간 정기 스케줄에서 동일 편명의 표준 출발 시각·터미널 참조
       if (rows.isEmpty) {
         rows = await _querySupabaseFlights(normalizedCode: normalized);
       }
@@ -246,11 +388,11 @@ class PublicApiService {
 
       return FlightSearchResult(
         errorMessage:
-            '인천공항 출발 스케줄에서 "$normalized" 편명을 찾지 못했습니다. 편명을 다시 확인하시거나 위에서 출발 시각을 직접 선택해 주세요.',
+            '인천공항 출발 운항편에서 "$normalized" 편명을 찾지 못했습니다. 편명을 확인하거나 출발 시각을 직접 선택해 주세요.',
       );
     } catch (_) {
       return const FlightSearchResult(
-        errorMessage: '네트워크 연결이 원활하지 않습니다. 출발 터미널과 시각을 직접 선택해 주세요.',
+        errorMessage: '네트워크 연결이 불안정합니다. 출발 터미널과 시각을 직접 선택해 주세요.',
       );
     }
   }
@@ -279,7 +421,6 @@ class PublicApiService {
     return [];
   }
 
-  /// 운영자 Supabase DB(`gate_congestions`)에서 인천공항 T1/T2 출국장 실시간 대기 현황 조회
   Future<List<GateCongestion>> fetchGateCongestions({
     required AirportTerminal terminal,
     bool simulateSevere = false,
@@ -305,20 +446,18 @@ class PublicApiService {
             return _markBestGate(parsed);
           }
         }
-      } catch (_) {
-        // 오프라인 시 기본 현황 폴백
-      }
+      } catch (_) {}
     }
 
     if (terminal == AirportTerminal.t2) {
       final raw = simulateSevere
           ? [
-              _buildGateModel('T2 1번 출국장 (동편)', 285),
-              _buildGateModel('T2 2번 출국장 (서편)', 220),
+              _buildGateModel('1번 출국장 (동측)', 285),
+              _buildGateModel('2번 출국장 (서측)', 220),
             ]
           : [
-              _buildGateModel('T2 1번 출국장 (동편)', 115),
-              _buildGateModel('T2 2번 출국장 (서편)', 78),
+              _buildGateModel('1번 출국장 (동측)', 115),
+              _buildGateModel('2번 출국장 (서측)', 78),
             ];
       return _markBestGate(raw);
     }

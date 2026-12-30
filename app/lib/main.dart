@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'controllers/trip_controller.dart';
 import 'screens/main_shell_screen.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +28,6 @@ class WayToAirportApp extends StatelessWidget {
         return MaterialApp(
           title: '공항가는길',
           debugShowCheckedModeBanner: false,
-          // 한국 사용자 전용 로케일 고정 (달력·시간 선택기·시스템 UI 100% 한국어 표시)
           locale: const Locale('ko', 'KR'),
           supportedLocales: const [Locale('ko', 'KR')],
           localizationsDelegates: const [
@@ -35,14 +35,7 @@ class WayToAirportApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF2563EB),
-              brightness: Brightness.light,
-            ),
-            scaffoldBackgroundColor: const Color(0xFFF4F6F9),
-          ),
+          theme: AppTheme.light(),
           home: controller.isLoading
               ? const Scaffold(
                   body: Center(child: CircularProgressIndicator()),

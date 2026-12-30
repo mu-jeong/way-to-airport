@@ -1,5 +1,6 @@
 import '../config/app_config.dart';
 import '../models/trip_models.dart';
+import 'airline_checkin_service.dart';
 
 /// 대한민국 여권 소지자(한국 출국자) 전용 맞춤 체크리스트 템플릿
 class ChecklistTemplateService {
@@ -22,37 +23,54 @@ class ChecklistTemplateService {
   static List<ChecklistItem> generate({
     required String country,
     required String companion,
+    FlightInfo? flight,
   }) {
+    final airlineCheckin = flight != null
+        ? AirlineCheckinService.resolve(flight)
+        : null;
+    final checkinHours = flight != null
+        ? AirlineCheckinService.resolveOpenHoursBefore(
+            flight,
+            countryTag: country,
+          )
+        : 24;
+
     final items = <ChecklistItem>[
       const ChecklistItem(
         id: 'core_passport_real',
-        title: '대한민국 여권 실물 가방에 넣었는지 현관 앞에서 최종 확인',
+        title: '대한민국 여권 실물을 가방에 넣었는지 현관에서 최종 확인',
         stage: ChecklistStage.departureDay,
-        tag: '필수 · 최우선',
+        tag: '필수 확인',
         isUrgent: true,
       ),
       const ChecklistItem(
         id: 'core_roaming',
-        title: '해외 eSIM·유심 구매 또는 국내 통신사 로밍 미리 준비',
+        title: '해외 eSIM · 유심 구매 또는 통신사 로밍 준비',
         stage: ChecklistStage.preTrip,
-        tag: '로밍·eSIM',
-        linkLabel: '📱 유심사 eSIM·유심 간편 구매',
+        tag: '로밍 · eSIM',
+        linkLabel: '유심사 eSIM · 유심 간편 구매',
         linkUrl: AppConfig.usimsaAffiliateUrl,
         isHighlightLink: true,
       ),
       const ChecklistItem(
         id: 'core_passport_exp',
-        title: '여권 유효기간 6개월 이상 잔여 여부 확인 (부족 시 긴급여권 안내 확인)',
+        title: '여권 유효기간 6개월 이상 남았는지 확인',
         stage: ChecklistStage.preTrip,
-        tag: '여권·서류',
-        linkLabel: '외교부 여권안내·긴급여권 확인',
+        tag: '여권 · 서류',
+        linkLabel: '외교부 여권 · 긴급여권 안내',
         linkUrl: 'https://www.passport.go.kr',
       ),
-      const ChecklistItem(
+      ChecklistItem(
         id: 'core_checkin',
-        title: '항공사 모바일·온라인 체크인 및 좌석 지정 (출발 24시간~48시간 전)',
+        title: airlineCheckin != null
+            ? '${airlineCheckin.airlineName} 온라인 체크인 및 좌석 지정 (출발 $checkinHours시간 전 오픈)'
+            : '항공사 온라인 체크인 및 좌석 지정 (보통 출발 24시간 전, 대한항공·아시아나 비미주 48시간 전)',
         stage: ChecklistStage.preTrip,
-        tag: '항공권',
+        tag: '출발 $checkinHours시간 전',
+        linkLabel: airlineCheckin != null
+            ? '${airlineCheckin.airlineName} 온라인 체크인 바로가기'
+            : null,
+        linkUrl: airlineCheckin?.checkinUrl,
       ),
       const ChecklistItem(
         id: 'core_exchange',
@@ -328,8 +346,13 @@ class ChecklistTemplateService {
     required List<ChecklistItem> existing,
     required String country,
     required String companion,
+    FlightInfo? flight,
   }) {
-    final latestTemplates = generate(country: country, companion: companion);
+    final latestTemplates = generate(
+      country: country,
+      companion: companion,
+      flight: flight,
+    );
     final templateById = {for (final t in latestTemplates) t.id: t};
 
     return existing.map((item) {

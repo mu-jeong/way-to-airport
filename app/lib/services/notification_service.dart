@@ -14,7 +14,16 @@ class NotificationService {
   bool _initialized = false;
 
   static const int ongoingNotificationId = 900;
-  static const List<int> scheduledAlertIds = [101, 102, 103, 104, 105, 106, 107];
+  static const List<int> scheduledAlertIds = [
+    101,
+    102,
+    108,
+    103,
+    104,
+    105,
+    106,
+    107,
+  ];
 
   Future<void> init() async {
     if (_initialized) return;
@@ -140,7 +149,9 @@ class NotificationService {
     return scheduledCount;
   }
 
-  /// 안드로이드 잠금화면 & 상단바 실시간 진행 고정 알림 (Live Status)
+  /// 안드로이드 잠금화면 & 상단바 실시간 진행 고정 알림
+  /// 출국이 며칠 남았을 때는 상태바에 계속 남아있지 않도록 비워두고,
+  /// 여행 전날(출발 24시간 전 이내)부터 이륙 시점까지만 시간 단위 실시간 브리핑을 표시합니다.
   Future<void> updateOngoingLiveStatus({
     required TripPlan plan,
     required ReverseSchedule schedule,
@@ -149,14 +160,17 @@ class NotificationService {
     await init();
     if (kIsWeb) return;
 
-    if (!plan.ongoingBannerEnabled) {
+    final now = DateTime.now();
+    final untilFlight = schedule.flightDeparture.difference(now);
+    final withinDayBeforeWindow =
+        !untilFlight.isNegative && untilFlight <= const Duration(hours: 24);
+
+    if (!plan.ongoingBannerEnabled || !withinDayBeforeWindow) {
       try {
         await _plugin.cancel(id: ongoingNotificationId);
       } catch (_) {}
       return;
     }
-
-    final now = DateTime.now();
     final fmt = DateFormat('HH:mm');
     final stop = plan.origin.matchedStop;
     final bestGate = gates.where((g) => g.isBestChoice).firstOrNull;
