@@ -10,9 +10,11 @@
 | :--- | :--- | :--- |
 | **앱 아이콘** | `512 × 512 px` (32비트/24비트 PNG, 1MB 이하) | `store_assets/google_play/app_icon_512x512.png` |
 | **그래픽 이미지 (Feature Graphic)** | `1024 × 500 px` (24비트 PNG/JPEG) | `store_assets/google_play/feature_graphic_1024x500.png` |
-| **휴대전화 스크린샷 (5장)** | `1080 × 1920 px` (9:16, 최소 2~최대 8장) | `store_assets/google_play/screenshots_phone/01_reverse_schedule.png` ~ `05_offline_vault.png` |
-| **7인치 태블릿 스크린샷 (2장)** | `1200 × 1920 px` | `store_assets/google_play/screenshots_tablet_7in/01_tablet7_schedule.png` ~ `02_tablet7_timetable.png` |
-| **10인치 태블릿 스크린샷 (2장)** | `1600 × 2560 px` | `store_assets/google_play/screenshots_tablet_10in/01_tablet10_schedule.png` ~ `02_tablet10_vault.png` |
+| **휴대전화 스크린샷 (프레임형 5장)** | `1080 × 1920 px` (9:16, 실기기 캡처 적용) | `store_assets/google_play/screenshots_phone/01_reverse_schedule.png` ~ `05_offline_vault.png` |
+| **휴대전화 스크린샷 (원본 무프레임 5장)** | `1080 × 2096 px` (개인 상단바 제거 실기기 원본) | `store_assets/google_play/screenshots_phone_raw/01_reverse_schedule.png` ~ `05_offline_vault.png` |
+| **7인치 태블릿 스크린샷 (2장)** | `1200 × 1920 px` (실기기 캡처 적용) | `store_assets/google_play/screenshots_tablet_7in/01_tablet7_schedule.png` ~ `02_tablet7_timetable.png` |
+| **10인치 태블릿 스크린샷 (2장)** | `1600 × 2560 px` (실기기 캡처 적용) | `store_assets/google_play/screenshots_tablet_10in/01_tablet10_schedule.png` ~ `02_tablet10_congestion.png` |
+| **출시 노트 (`<ko-KR>`)** | 500자 이내 | `store_assets/google_play/release_notes_ko.md` |
 
 ---
 
