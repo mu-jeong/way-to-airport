@@ -178,7 +178,7 @@ class ReverseTimelineEngine {
         id: 104,
         key: 'board1h',
         title: '$transportLabel 탑승 1시간 전 (${fmt.format(activeBoarding)} 기준)',
-        body: '교통 탭에서 실시간 버스 위치와 내 정류장까지 남은 정거장 수를 확인해 보세요.',
+        body: '출발 정거장 위치와 탑승 예정 시각을 다시 한번 확인하고 외출 준비를 마무리하세요.',
         scheduledAt: activeBoarding.subtract(const Duration(hours: 1)),
         enabled: plan.alertToggles['board1h'] ?? true,
       ),

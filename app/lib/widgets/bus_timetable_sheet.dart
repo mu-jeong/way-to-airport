@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import '../controllers/trip_controller.dart';
 import '../models/trip_models.dart';
 import '../services/public_api_service.dart';
-import '../services/realtime_bus_location_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 
@@ -83,7 +82,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
         _selectedCityStopIdx = exactIdx;
       } else {
         final fuzzyIdx = widget.stop.cityStopTimetables.indexWhere(
-          (t) => RealtimeBusLocationService.isSameOrFuzzyStop(
+          (t) => TransportStop.isSameOrFuzzyStop(
             t.stopName,
             preferred,
           ),
@@ -99,7 +98,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
       final pref = widget.initialStopName;
       if (pref == null ||
           pref.trim().isEmpty ||
-          RealtimeBusLocationService.isSameOrFuzzyStop(stopName, pref)) {
+          TransportStop.isSameOrFuzzyStop(stopName, pref)) {
         return widget.activeBoardingHm!.trim();
       }
     }
@@ -112,7 +111,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
       final activeStop =
           plan.selectedBoardingStopName ?? schedule.matchedOfficialStopName;
       if (activeStop == null ||
-          RealtimeBusLocationService.isSameOrFuzzyStop(stopName, activeStop)) {
+          TransportStop.isSameOrFuzzyStop(stopName, activeStop)) {
         return DateFormat('HH:mm').format(schedule.activeBoardingTime);
       }
     }
@@ -122,7 +121,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
   Future<void> _handleTapRouteStopName(String stopName) async {
     if (stopName.contains('인천공항')) return;
     final tableIdx = widget.stop.cityStopTimetables.indexWhere(
-      (t) => RealtimeBusLocationService.isSameOrFuzzyStop(t.stopName, stopName),
+      (t) => TransportStop.isSameOrFuzzyStop(t.stopName, stopName),
     );
     if (tableIdx >= 0) {
       setState(() => _selectedCityStopIdx = tableIdx);
@@ -406,7 +405,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
               ),
               const SizedBox(height: 6),
               Text(
-                '운수사 홈페이지 공식 시간표를 기본값으로 제공하며, 도로 교통 상황 및 운수사 배차 사정에 따라 실제 도착 시각과 다를 수 있습니다. 출국 당일에는 교통 탭에서 실시간 버스 위치(남은 정거장)를 함께 확인해 주세요.'
+                '운수사 홈페이지 공식 시간표를 기본값으로 제공하며, 도로 교통 상황 및 운수사 배차 사정에 따라 실제 도착 시각과 다를 수 있습니다. 아래 버튼에서 운수사 공식 운행 안내를 함께 확인해 주세요.'
                     .keepAll,
                 style: const TextStyle(
                   fontSize: 12.5,
@@ -586,7 +585,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
             final isCurrentStop =
                 !isAirport &&
                 activeStop != null &&
-                RealtimeBusLocationService.isSameOrFuzzyStop(name, activeStop);
+                TransportStop.isSameOrFuzzyStop(name, activeStop);
             final tappable =
                 !isAirport &&
                 (parsedTables.isNotEmpty ||

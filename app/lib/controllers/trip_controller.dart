@@ -180,7 +180,7 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 내 집 위치 또는 탑승 정류장 변경 (실시간 남은 정거장 및 공식 정류장 시간표 기준점 업데이트)
+  /// 내 집 위치 또는 탑승 정류장 변경 (공식 정류장 시간표 기준점 업데이트)
   Future<void> updateHomeAndBoardingStop({
     String? homeAddress,
     String? selectedStopName,

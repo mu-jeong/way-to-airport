@@ -7,7 +7,6 @@ import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 import '../widgets/all_buses_browser_sheet.dart';
 import '../widgets/bus_timetable_sheet.dart';
-import '../widgets/live_bus_position_card.dart';
 import '../widgets/schedule_time_edit_sheet.dart';
 
 class TransportCongestionTab extends StatelessWidget {
@@ -37,11 +36,7 @@ class TransportCongestionTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
-        // 1. 당일 실시간 버스 위치 & 내 정류장까지 남은 정거장 카드 (진입 시 1회 · 새로고침 시에만 조회)
-        LiveBusPositionCard(controller: controller),
-        const SizedBox(height: 14),
-
-        // 2. 공항버스 공식 시간표 기본값 및 탑승 기준 비교 카드
+        // 1. 공항버스 공식 시간표 기본값 및 탑승 기준 비교 카드
         CleanCard(
           padding: const EdgeInsets.all(20),
           border: isBusActive
@@ -309,7 +304,7 @@ class TransportCongestionTab extends StatelessWidget {
                         ),
                       ),
                       child: const Text(
-                        '정류장별 시간표 보기',
+                        '정류장별 시간표 · 정거장 변경',
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,

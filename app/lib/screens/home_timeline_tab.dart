@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import '../controllers/trip_controller.dart';
 import '../models/trip_models.dart';
 import '../services/airline_checkin_service.dart';
-import '../services/realtime_bus_location_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 import '../widgets/bus_timetable_sheet.dart';
@@ -22,13 +21,6 @@ class HomeTimelineTab extends StatelessWidget {
     required this.onNavigateToTransport,
   });
 
-  bool _isDepartureDayOrWithin18h(DateTime now, DateTime dep) {
-    final sameDay =
-        now.year == dep.year && now.month == dep.month && now.day == dep.day;
-    final diff = dep.difference(now);
-    return sameDay || (!diff.isNegative && diff <= const Duration(hours: 18));
-  }
-
   @override
   Widget build(BuildContext context) {
     final plan = controller.activePlan!;
@@ -38,10 +30,6 @@ class HomeTimelineTab extends StatelessWidget {
     final dateFmt = DateFormat('M월 d일 (E)', 'ko_KR');
     final isBus = plan.transportMode == TransportMode.bus;
     final airlineCheckin = AirlineCheckinService.resolve(plan.flight);
-    final isTodayWindow = _isDepartureDayOrWithin18h(
-      controller.now,
-      schedule.flightDeparture,
-    );
 
     final undonePriority = plan.checklist
         .where((item) => !item.isDone)
@@ -64,83 +52,6 @@ class HomeTimelineTab extends StatelessWidget {
           airlineCheckin: airlineCheckin,
         ),
         const SizedBox(height: 12),
-
-        // 출발 당일에는 실시간 버스 위치(내 정류장까지 남은 정거장) 바로가기 카드 강조 노출
-        if (isBus && isTodayWindow) ...[
-          Builder(
-            builder: (_) {
-              final cachedLive = RealtimeBusLocationService.instance
-                  .peekCachedSnapshot(stop.busNo);
-              final liveEta = cachedLive?.officialEta;
-              final stopLabel =
-                  plan.selectedBoardingStopName ??
-                  schedule.matchedOfficialStopName ??
-                  '선택 정거장';
-              final String liveSubText;
-              if (liveEta != null && !liveEta.isServiceEnded) {
-                liveSubText =
-                    '$stopLabel 도착 예정: ${liveEta.firstBusEta} (${cachedLive!.fetchedAtHm} 확인 · 탭하여 새로고침)';
-              } else if (cachedLive != null &&
-                  cachedLive.approachingBuses.isNotEmpty) {
-                final away =
-                    cachedLive.approachingBuses.first.stopsAwayFromMyStop ?? 0;
-                liveSubText = away == 0
-                    ? '$stopLabel에 현재 공항행 버스가 정차 중이에요. 탭하여 상세 위치를 확인하세요.'
-                    : '$stopLabel까지 $away정거장 전 접근 중 (${cachedLive.fetchedAtHm} 확인)';
-              } else {
-                liveSubText =
-                    '출발 정거장($stopLabel)까지 몇 정거장 남았는지 실시간으로 확인해 보세요.';
-              }
-
-              return CleanCard(
-                color: AppColors.primarySoft,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                onTap: onNavigateToTransport,
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.directions_bus_filled_rounded,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${stop.busNo}번 실시간 버스 위치 · 남은 정거장 확인',
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            liveSubText.keepAll,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.subInk,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: AppColors.primaryDark,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-        ],
 
         // 4단계 시각 일러스트 여정 타임라인 & 단계별 할 일 + 항공기 탑승 서류 보관함
         VisualJourneyTimelineCard(
@@ -339,28 +250,6 @@ class HomeTimelineTab extends StatelessWidget {
                                     Icons.chevron_right_rounded,
                                     size: 15,
                                     color: AppColors.primary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            GestureDetector(
-                              onTap: onNavigateToTransport,
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '실시간 버스 위치',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.green,
-                                    ),
-                                  ),
-                                  SizedBox(width: 2),
-                                  Icon(
-                                    Icons.my_location_rounded,
-                                    size: 13,
-                                    color: AppColors.green,
                                   ),
                                 ],
                               ),

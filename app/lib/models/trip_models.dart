@@ -279,6 +279,28 @@ class TransportStop {
   String apiRideLocationFor(AirportTerminal terminal) =>
       terminal == AirportTerminal.t2 ? apiT2RideLocation : apiT1RideLocation;
 
+  /// 서로 다른 데이터 소스 간 정거장 이름 일치 여부 퍼지 판별
+  static bool isSameOrFuzzyStop(String a, String b) {
+    final ta = a.trim().toLowerCase();
+    final tb = b.trim().toLowerCase();
+    if (ta.isEmpty || tb.isEmpty) return false;
+    if (ta == tb) return true;
+
+    final ca = _cleanStopToken(ta);
+    final cb = _cleanStopToken(tb);
+    if (ca.isEmpty || cb.isEmpty) return false;
+    if (ca == cb) return true;
+    if (ca.length >= 2 && cb.contains(ca)) return true;
+    if (cb.length >= 2 && ca.contains(cb)) return true;
+    return false;
+  }
+
+  static String _cleanStopToken(String s) => s
+      .replaceAll(RegExp(r'\(.*?\)'), '')
+      .replaceAll(RegExp(r'(역|동|구|주민센터|정류장|중앙차로|공항버스|\s+|[.·/-])'), '')
+      .trim()
+      .toLowerCase();
+
   /// 시간표 업데이트 기준일 표시용 (예: 2026.12.29)
   String get formattedUpdatedAt {
     final raw = timetableUpdatedAt.trim();
