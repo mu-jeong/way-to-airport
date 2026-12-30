@@ -1,8 +1,6 @@
 name: way_to_airport
-description: "A new Flutter project."
-# The following line prevents the package from being accidentally published to
-# pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+description: "인천공항 출국 역산 일정, 정제 공항버스 시간표, 맞춤 체크리스트 및 탑승권 보관 앱 - 공항가는길"
+publish_to: 'none'
 
 # The following defines the version and build number for your application.
 # A version number is three numbers separated by dots, like 1.2.43

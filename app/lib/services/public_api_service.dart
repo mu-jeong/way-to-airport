@@ -455,9 +455,8 @@ class PublicApiService {
 
   Future<List<GateCongestion>> fetchGateCongestions({
     required AirportTerminal terminal,
-    bool simulateSevere = false,
   }) async {
-    if (!simulateSevere && AppConfig.isSupabaseConfigured) {
+    if (AppConfig.isSupabaseConfigured) {
       try {
         final uri = Uri.parse(
           '$_cleanSupabaseBase/rest/v1/gate_congestions?select=*&terminal=eq.${terminal.code}&order=gate_name.asc',
@@ -482,32 +481,18 @@ class PublicApiService {
     }
 
     if (terminal == AirportTerminal.t2) {
-      final raw = simulateSevere
-          ? [
-              _buildGateModel('1번 출국장 (동측)', 285),
-              _buildGateModel('2번 출국장 (서측)', 220),
-            ]
-          : [
-              _buildGateModel('1번 출국장 (동측)', 115),
-              _buildGateModel('2번 출국장 (서측)', 78),
-            ];
-      return _markBestGate(raw);
+      return _markBestGate([
+        _buildGateModel('1번 출국장 (동측)', 115),
+        _buildGateModel('2번 출국장 (서측)', 78),
+      ]);
     }
 
-    final rawT1 = simulateSevere
-        ? [
-            _buildGateModel('2번 출국장', 340),
-            _buildGateModel('3번 출국장', 385),
-            _buildGateModel('4번 출국장', 215),
-            _buildGateModel('5번 출국장', 310),
-          ]
-        : [
-            _buildGateModel('2번 출국장', 132),
-            _buildGateModel('3번 출국장', 176),
-            _buildGateModel('4번 출국장', 84),
-            _buildGateModel('5번 출국장', 118),
-          ];
-    return _markBestGate(rawT1);
+    return _markBestGate([
+      _buildGateModel('2번 출국장', 132),
+      _buildGateModel('3번 출국장', 176),
+      _buildGateModel('4번 출국장', 84),
+      _buildGateModel('5번 출국장', 118),
+    ]);
   }
 
   GateCongestion _buildGateModel(String name, int waitCount) {

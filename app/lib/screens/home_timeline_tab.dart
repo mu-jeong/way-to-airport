@@ -1054,27 +1054,6 @@ class HomeTimelineTab extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                                TextButton(
-                                  onPressed: () {
-                                    controller.sendSampleNotification(a);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('테스트 알림을 보냈어요.'),
-                                        duration: Duration(seconds: 2),
-                                      ),
-                                    );
-                                  },
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                  ),
-                                  child: const Text(
-                                    '테스트',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
                                 Switch(
                                   value: a.enabled,
                                   activeTrackColor: AppColors.primary,

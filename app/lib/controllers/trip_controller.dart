@@ -18,7 +18,6 @@ class TripController extends ChangeNotifier {
   TripPlan? activePlan;
   ReverseSchedule? schedule;
   List<GateCongestion> gateCongestions = [];
-  bool simulateSevereCongestion = false;
   int lastScheduledAlertCount = 0;
   DateTime now = DateTime.now();
 
@@ -466,18 +465,11 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshCongestion({
-    bool? forceSimulateSevere,
-    bool notifyIfSevere = true,
-  }) async {
+  Future<void> refreshCongestion({bool notifyIfSevere = true}) async {
     if (activePlan == null) return;
-    if (forceSimulateSevere != null) {
-      simulateSevereCongestion = forceSimulateSevere;
-    }
 
     gateCongestions = await apiService.fetchGateCongestions(
       terminal: activePlan!.flight.terminal,
-      simulateSevere: simulateSevereCongestion,
     );
 
     if (schedule != null) {
@@ -500,15 +492,6 @@ class TripController extends ChangeNotifier {
     }
 
     notifyListeners();
-  }
-
-  Future<void> sendSampleNotification(ScheduledAlertItem alert) async {
-    await _notifications.requestPermissions();
-    await _notifications.showInstantAlert(
-      id: 990 + (alert.id % 10),
-      title: alert.title,
-      body: alert.body,
-    );
   }
 
   Future<void> _applyAndPersist(TripPlan plan) async {

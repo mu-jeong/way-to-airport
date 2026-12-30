@@ -461,34 +461,6 @@ class TransportCongestionTab extends StatelessWidget {
               const SizedBox(height: 16),
 
               ...controller.gateCongestions.map(_gateRow),
-
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10),
-                child: Divider(),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      '출국장 혼잡 경보 알림 테스트',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.subInk,
-                      ),
-                    ),
-                  ),
-                  Switch(
-                    value: controller.simulateSevereCongestion,
-                    activeTrackColor: AppColors.primary,
-                    onChanged: (val) => controller.refreshCongestion(
-                      forceSimulateSevere: val,
-                      notifyIfSevere: true,
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
         ),

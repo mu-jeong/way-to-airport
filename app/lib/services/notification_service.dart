@@ -243,7 +243,7 @@ class NotificationService {
     } catch (_) {}
   }
 
-  /// 즉시 테스트 알림 또는 실시간 출국장 혼잡 경보 발송
+  /// 실시간 출국장 혼잡 경보 즉시 알림 발송
   Future<void> showInstantAlert({
     required int id,
     required String title,
@@ -253,9 +253,9 @@ class NotificationService {
     if (kIsWeb) return;
 
     const androidDetails = AndroidNotificationDetails(
-      'way_to_airport_instant',
-      '긴급 혼잡 경보 및 테스트 알림',
-      channelDescription: '인천공항 출국장 혼잡 경보 및 즉시 알림 테스트',
+      'way_to_airport_congestion_alert',
+      '출국장 혼잡 경보 알림',
+      channelDescription: '인천공항 출국장이 매우 혼잡할 때 조기 출발을 안내합니다.',
       importance: Importance.max,
       priority: Priority.high,
     );
