@@ -215,6 +215,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         controller: widget.controller,
         terminal: _terminal,
         selectedStopId: _selectedOrigin?.matchedStop.id,
+        flightDeparture: _draftFlight.departureDateTime,
+        arrivalBufferMinutes: _bufferMinutes,
         onSelectOrigin: (picked) {
           setState(() {
             _selectedOrigin = picked;
@@ -963,6 +965,8 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                                 context,
                                 stop: s,
                                 terminal: _terminal,
+                                flightDeparture: _draftFlight.departureDateTime,
+                                arrivalBufferMinutes: _bufferMinutes,
                                 initialStopName: selected
                                     ? (_selectedBoardingStopName ??
                                           previewSchedule

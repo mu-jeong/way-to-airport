@@ -146,7 +146,16 @@ class PublicApiService {
     );
   }
 
-  /// 전체 공항버스 목록 조회 (인천공항공사 실제 API 데이터 병합)
+  String _normalizeRouteKey(String rawBusNo) {
+    final m = RegExp(
+      r'^([A-Za-z]?\d+(?:-\d+)?[A-Za-z]?)',
+    ).firstMatch(rawBusNo.trim());
+    final code = (m != null ? m.group(1)! : rawBusNo.trim()).toUpperCase();
+    if (code.startsWith('6705')) return '6705A';
+    return code.replaceFirst(RegExp(r'^A(?=\d{4})'), '');
+  }
+
+  /// 전체 공항버스 목록 조회 (번들 정제 시간표 + 인천공항공사/Supabase 최신 데이터 병합)
   Future<List<TransportStop>> getAllAirportBuses() async {
     final baseStops = await _loadBundledStops();
     if (!AppConfig.isSupabaseConfigured) {
@@ -168,7 +177,7 @@ class PublicApiService {
         final rows = jsonDecode(utf8.decode(res.bodyBytes)) as List<dynamic>;
         if (rows.isNotEmpty) {
           final mergedMap = <String, TransportStop>{
-            for (final s in baseStops) s.busNo.toUpperCase(): s,
+            for (final s in baseStops) _normalizeRouteKey(s.busNo): s,
           };
 
           for (final raw in rows) {
@@ -179,9 +188,7 @@ class PublicApiService {
             final baseNoMatch = RegExp(
               r'^([A-Za-z]?\d+(?:-\d+)?[A-Za-z]?)',
             ).firstMatch(rawBusNo);
-            final normalizedNo = baseNoMatch != null
-                ? baseNoMatch.group(1)!.toUpperCase()
-                : rawBusNo.toUpperCase();
+            final normalizedNo = _normalizeRouteKey(rawBusNo);
 
             final rowUpdatedIso = (row['updated_at'] ?? '').toString();
             final fallbackUpdated = rowUpdatedIso.length >= 10
@@ -201,6 +208,12 @@ class PublicApiService {
 
             if (mergedMap.containsKey(normalizedNo)) {
               final ex = mergedMap[normalizedNo]!;
+              final bestCityTimetables =
+                  (meta.cityTimetables.isNotEmpty &&
+                          meta.cityTimetables.length >=
+                              ex.cityStopTimetables.length)
+                      ? meta.cityTimetables
+                      : ex.cityStopTimetables;
               mergedMap[normalizedNo] = TransportStop(
                 id: ex.id,
                 region: ex.region,
@@ -222,18 +235,37 @@ class PublicApiService {
                 subwayRideMinT1: ex.subwayRideMinT1,
                 subwayRideMinT2: ex.subwayRideMinT2,
                 subwayTransfers: ex.subwayTransfers,
-                apiRouteStops: meta.routeStops,
-                apiT1WeekdayTimes: meta.t1Weekday,
-                apiT1WeekendTimes: meta.t1Weekend,
-                apiT2WeekdayTimes: meta.t2Weekday,
-                apiT2WeekendTimes: meta.t2Weekend,
-                apiT1RideLocation: meta.t1RideLo,
-                apiT2RideLocation: meta.t2RideLo,
-                apiCompany: meta.company,
-                timetableUpdatedAt: meta.updatedAt,
-                directOfficialUrl: meta.officialUrl,
-                directOfficialLabel: meta.officialLabel,
-                cityStopTimetables: meta.cityTimetables,
+                apiRouteStops: meta.routeStops.isNotEmpty
+                    ? meta.routeStops
+                    : ex.apiRouteStops,
+                apiT1WeekdayTimes: meta.t1Weekday.isNotEmpty
+                    ? meta.t1Weekday
+                    : ex.apiT1WeekdayTimes,
+                apiT1WeekendTimes: meta.t1Weekend.isNotEmpty
+                    ? meta.t1Weekend
+                    : ex.apiT1WeekendTimes,
+                apiT2WeekdayTimes: meta.t2Weekday.isNotEmpty
+                    ? meta.t2Weekday
+                    : ex.apiT2WeekdayTimes,
+                apiT2WeekendTimes: meta.t2Weekend.isNotEmpty
+                    ? meta.t2Weekend
+                    : ex.apiT2WeekendTimes,
+                apiT1RideLocation: meta.t1RideLo.isNotEmpty
+                    ? meta.t1RideLo
+                    : ex.apiT1RideLocation,
+                apiT2RideLocation: meta.t2RideLo.isNotEmpty
+                    ? meta.t2RideLo
+                    : ex.apiT2RideLocation,
+                apiCompany: meta.company.isNotEmpty
+                    ? meta.company
+                    : ex.apiCompany,
+                timetableUpdatedAt: meta.updatedAt.isNotEmpty
+                    ? meta.updatedAt
+                    : ex.timetableUpdatedAt,
+                directOfficialUrl: meta.officialUrl ?? ex.directOfficialUrl,
+                directOfficialLabel:
+                    meta.officialLabel ?? ex.directOfficialLabel,
+                cityStopTimetables: bestCityTimetables,
               );
             } else if (!mergedMap.containsKey(rawBusNo.toUpperCase())) {
               final region = (row['region'] ?? '지방').toString();

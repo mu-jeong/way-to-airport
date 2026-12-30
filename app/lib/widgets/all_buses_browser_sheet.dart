@@ -9,6 +9,8 @@ class AllBusesBrowserSheet extends StatefulWidget {
   final TripController controller;
   final AirportTerminal terminal;
   final String? selectedStopId;
+  final DateTime? flightDeparture;
+  final int? arrivalBufferMinutes;
   final ValueChanged<OriginLocation> onSelectOrigin;
   final void Function(OriginLocation origin, String stopName, String? hmTime)?
   onSelectOriginWithStopTime;
@@ -18,6 +20,8 @@ class AllBusesBrowserSheet extends StatefulWidget {
     required this.controller,
     required this.terminal,
     this.selectedStopId,
+    this.flightDeparture,
+    this.arrivalBufferMinutes,
     required this.onSelectOrigin,
     this.onSelectOriginWithStopTime,
   });
@@ -279,6 +283,9 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                                       context,
                                       stop: stop,
                                       terminal: widget.terminal,
+                                      flightDeparture: widget.flightDeparture,
+                                      arrivalBufferMinutes:
+                                          widget.arrivalBufferMinutes,
                                       onPickStopTime:
                                           widget.onSelectOriginWithStopTime !=
                                               null

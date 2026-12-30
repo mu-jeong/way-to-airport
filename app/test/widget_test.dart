@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -223,6 +225,9 @@ void main() {
     await tester.tap(find.text('시간표 열기'));
     await tester.pumpAndSettle();
 
+    expect(find.text('권장 마지노선'), findsOneWidget);
+    expect(find.text('여유 추천'), findsOneWidget);
+
     await tester.scrollUntilVisible(
       find.text('08:50'),
       160,
@@ -238,5 +243,20 @@ void main() {
     expect(controller.schedule?.activeBoardingTime.minute, 50);
 
     controller.dispose();
+  });
+
+  test('내장 에셋(incheon_transport.json)에 서울·경기 주요 노선 정류장별 정제 시간표가 포함되어 있다', () {
+    final jsonStr = File(
+      'assets/data/incheon_transport.json',
+    ).readAsStringSync();
+    final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+    final stops = (map['stops'] as List<dynamic>)
+        .map((e) => TransportStop.fromJson(e as Map<String, dynamic>))
+        .toList();
+
+    final bus6009 = stops.firstWhere((b) => b.busNo == '6009');
+    final bus4100 = stops.firstWhere((b) => b.busNo.contains('4100'));
+    expect(bus6009.cityStopTimetables.length, greaterThanOrEqualTo(15));
+    expect(bus4100.cityStopTimetables.length, greaterThanOrEqualTo(10));
   });
 }

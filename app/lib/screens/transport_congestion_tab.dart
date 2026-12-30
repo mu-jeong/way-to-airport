@@ -4,7 +4,6 @@ import '../controllers/trip_controller.dart';
 import '../models/trip_models.dart';
 import '../services/public_api_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/link_launcher.dart';
 import '../widgets/all_buses_browser_sheet.dart';
 import '../widgets/bus_timetable_sheet.dart';
 import '../widgets/schedule_time_edit_sheet.dart';
@@ -116,7 +115,7 @@ class TransportCongestionTab extends StatelessWidget {
               ),
               const SizedBox(height: 12),
 
-              // 공식 시간표 기본 반영 및 변동 가능성 안내 + 해당 노선 직결 공식 링크
+              // 공식 시간표 기본 반영 및 앱 내 정제 시간표 모달 진입
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
@@ -128,7 +127,7 @@ class TransportCongestionTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '운수사 공식 홈페이지 시간표를 기본값으로 활용하며, 교통 상황·배차 조정으로 실제 운행 시각과 다를 수 있습니다.'
+                      '운수사 공식 시간표를 앱 내 정제 시간표로 기본 반영하며, 교통 상황·배차 조정으로 실제 운행 시각과 다를 수 있습니다.'
                           .keepAll,
                       style: const TextStyle(
                         fontSize: 12,
@@ -142,16 +141,24 @@ class TransportCongestionTab extends StatelessWidget {
                       children: [
                         Flexible(
                           child: GestureDetector(
-                            onTap: () => LinkLauncher.open(
+                            onTap: () => BusTimetableSheet.show(
                               context,
-                              stop.officialCityTimetableUrl,
+                              stop: stop,
+                              terminal: terminal,
+                              controller: controller,
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                const Icon(
+                                  Icons.schedule_rounded,
+                                  size: 14,
+                                  color: AppColors.primaryDark,
+                                ),
+                                const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
-                                    stop.officialCityTimetableLabel,
+                                    '${stop.busNo}번 공식 시간표 보기 ›',
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 12.5,
@@ -159,12 +166,6 @@ class TransportCongestionTab extends StatelessWidget {
                                       color: AppColors.primaryDark,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.open_in_new_rounded,
-                                  size: 13,
-                                  color: AppColors.primaryDark,
                                 ),
                               ],
                             ),
@@ -304,7 +305,7 @@ class TransportCongestionTab extends StatelessWidget {
                         ),
                       ),
                       child: const Text(
-                        '정류장별 시간표 · 정거장 변경',
+                        '공식 시간표 · 출발 정거장 변경',
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
@@ -507,6 +508,8 @@ class TransportCongestionTab extends StatelessWidget {
         controller: controller,
         terminal: plan.flight.terminal,
         selectedStopId: plan.origin.matchedStop.id,
+        flightDeparture: plan.flight.departureDateTime,
+        arrivalBufferMinutes: plan.arrivalBufferMinutes,
         onSelectOrigin: (picked) async {
           await controller.changeOriginStop(
             OriginLocation(

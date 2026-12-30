@@ -210,9 +210,9 @@ function resolveDirectOfficialRouteUrl(shortNo, region, company) {
       label: `한국도심공항 ${shortNo}번 공식 시간표`,
     };
   }
-  if (/^(N?4[012]00(-\d)?)$/i.test(no) || String(company).includes('경기공항리무진')) {
+  if (/^(N?4[0124]00(-\d)?)$/i.test(no) || String(company).includes('경기공항리무진')) {
     return {
-      url: 'http://ggairportbus.co.kr/timetable/',
+      url: 'http://ggairportbus.co.kr/timetable/incheon-time/',
       label: `경기공항리무진 ${shortNo}번 공식 시간표`,
     };
   }
@@ -299,7 +299,7 @@ async function parseAirportLimousineRoute(busNo, catNo) {
   }
 }
 
-/** 2) 서울공항리무진 (6006, 6009, 6020, 6200, 6300, 6500, 6600) 정류장별 공식 시간표 파싱 */
+/** 2) 서울공항리무진 (6006, 6009, 6020, 6200, 6300, 6500, 6600) 정류장별 공식 시간표 파싱 (Next.js RSC 전체 정류장 추출) */
 async function parseSeoulAirbusRoute(busNo) {
   try {
     const res = await fetch(`https://www.seoulairbus.com/ko/bus/${busNo}`, {
@@ -307,6 +307,62 @@ async function parseSeoulAirbusRoute(busNo) {
     });
     if (!res.ok) return [];
     const html = await res.text();
+
+    const nextChunks = [...html.matchAll(/self\.__next_f\.push\(\[1,"([\s\S]*?)"\]\)/g)]
+      .map((m) => {
+        try {
+          return JSON.parse(`"${m[1]}"`);
+        } catch {
+          return '';
+        }
+      })
+      .join('\n');
+
+    const dirIdx = nextChunks.indexOf('"direction":"to_airport"');
+    if (dirIdx >= 0) {
+      const stopsKeyIdx = nextChunks.indexOf('"stops":[', dirIdx);
+      if (stopsKeyIdx >= 0) {
+        const arrStart = stopsKeyIdx + '"stops":'.length;
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        let arrEnd = -1;
+        for (let i = arrStart; i < nextChunks.length; i++) {
+          const ch = nextChunks[i];
+          if (inStr) {
+            if (esc) esc = false;
+            else if (ch === '\\') esc = true;
+            else if (ch === '"') inStr = false;
+          } else {
+            if (ch === '"') inStr = true;
+            else if (ch === '[') depth++;
+            else if (ch === ']') {
+              depth--;
+              if (depth === 0) {
+                arrEnd = i + 1;
+                break;
+              }
+            }
+          }
+        }
+        if (arrEnd > arrStart) {
+          const stopsArr = JSON.parse(nextChunks.slice(arrStart, arrEnd));
+          const result = [];
+          const seen = new Set();
+          for (const st of stopsArr) {
+            const stopName = String(st?.names?.ko || st?.name || '').trim();
+            if (!stopName || stopName.includes('인천공항') || seen.has(stopName)) continue;
+            const rawTimes = st?.timetable?.weekday || st?.timetable?.weekend || [];
+            const times = normalizeHmList(rawTimes);
+            if (times.length > 0) {
+              seen.add(stopName);
+              result.push({ stop: stopName, times });
+            }
+          }
+          if (result.length > 0) return result;
+        }
+      }
+    }
 
     const blocks = html.split('<h3 class="text-lg font-bold text-neutral-900">').slice(1);
     const stopsResult = [];
@@ -317,7 +373,6 @@ async function parseSeoulAirbusRoute(busNo) {
       if (nameEnd < 0) continue;
       const stopName = stripTags(block.slice(0, nameEnd));
       if (!stopName) continue;
-      // 공항 도착 정류장이 나오면 시내 출국 방향 종료
       if (stopName.includes('인천공항')) break;
 
       const depIdx = block.indexOf('출발 시각');
@@ -335,6 +390,54 @@ async function parseSeoulAirbusRoute(busNo) {
     console.warn(`[서울공항리무진 파싱 경고] ${busNo}: ${e.message}`);
     return [];
   }
+}
+
+/** 5) 경기공항리무진 (4000, 4100, 4200, 4400, N4000 등) 정류장별 공식 시간표 파싱 */
+async function parseGyeonggiAirportLimousineAll() {
+  const byRoute = new Map();
+  try {
+    const res = await fetch('http://ggairportbus.co.kr/timetable/incheon-time/', {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    });
+    if (!res.ok) return byRoute;
+    const html = await res.text();
+    const blocks = html.split(/class="station__name-2[^"]*"/i).slice(1);
+
+    for (const block of blocks) {
+      const chunk = block.slice(0, 6000);
+      const nameMatch = chunk.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
+      const numMatch = chunk.match(/class="station__number-2[^"]*"[^>]*>([\s\S]*?)<\/h6>/i);
+      const tableMatch = chunk.match(/class="time__table-2[^"]*"[\s\S]*?<table[^>]*>([\s\S]*?)<\/table>/i);
+      if (!nameMatch || !numMatch || !tableMatch) continue;
+
+      const stopName = stripTags(nameMatch[1]);
+      if (!stopName || stopName.includes('인천공항')) continue;
+
+      const routeTokens = stripTags(numMatch[1])
+        .split(/[,/\s]+/)
+        .map((s) => s.trim().toUpperCase().replace(/^A(?=\d{4})/, ''))
+        .filter(Boolean);
+      const times = normalizeHmList(tableMatch[1].match(/\d{1,2}:\d{2}/g) || []);
+      if (!times.length) continue;
+
+      const upsertStop = (key) => {
+        if (!byRoute.has(key)) byRoute.set(key, []);
+        const list = byRoute.get(key);
+        const ex = list.find((e) => e.stop === stopName);
+        if (ex) ex.times = normalizeHmList([...ex.times, ...times]);
+        else list.push({ stop: stopName, times });
+      };
+
+      for (const key of routeTokens) {
+        upsertStop(key);
+        const base = key.match(/^(\d{4})-\d+$/);
+        if (base) upsertStop(base[1]);
+      }
+    }
+  } catch (e) {
+    console.warn(`[경기공항리무진 파싱 경고]: ${e.message}`);
+  }
+  return byRoute;
 }
 
 /** 3) K리무진 (6701, 6702, 6703, 6705A, N6701, N6703) 정류장별 공식 시간표 파싱 */
@@ -471,6 +574,12 @@ async function fetchAllOfficialCityTimetables() {
   for (const [busNo, cfg] of Object.entries(CALT_ROUTE_MAP)) {
     const parsed = await parseCaltRoute(busNo, cfg);
     if (parsed.length > 0) map.set(busNo.toUpperCase(), parsed);
+  }
+  const ggMap = await parseGyeonggiAirportLimousineAll();
+  for (const [busNo, parsed] of ggMap.entries()) {
+    if (parsed.length > 0 && !map.has(busNo.toUpperCase())) {
+      map.set(busNo.toUpperCase(), parsed);
+    }
   }
 
   let totalStops = 0;

@@ -237,8 +237,14 @@ class HomeTimelineTab extends StatelessWidget {
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 14,
+                                    color: AppColors.primary,
+                                  ),
+                                  SizedBox(width: 4),
                                   Text(
-                                    '시간표 · 정류장 변경',
+                                    '공식 시간표 · 정류장 변경',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
@@ -250,31 +256,6 @@ class HomeTimelineTab extends StatelessWidget {
                                     Icons.chevron_right_rounded,
                                     size: 15,
                                     color: AppColors.primary,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            GestureDetector(
-                              onTap: () => LinkLauncher.open(
-                                context,
-                                stop.officialCityTimetableUrl,
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '운수사 공식 노선',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.subInk,
-                                    ),
-                                  ),
-                                  SizedBox(width: 3),
-                                  Icon(
-                                    Icons.open_in_new_rounded,
-                                    size: 13,
-                                    color: AppColors.subInk,
                                   ),
                                 ],
                               ),

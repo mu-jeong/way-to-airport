@@ -386,9 +386,9 @@ class TransportStop {
     if (_caltPageMap.containsKey(no)) {
       return 'https://www.calt.co.kr/limousine/${_caltPageMap[no]}';
     }
-    if (RegExp(r'^N?4[012]00(-\d)?$').hasMatch(no) ||
+    if (RegExp(r'^N?4[0124]00(-\d)?$').hasMatch(no) ||
         apiCompany.contains('경기공항리무진')) {
-      return 'http://ggairportbus.co.kr/timetable/';
+      return 'http://ggairportbus.co.kr/timetable/incheon-time/';
     }
     if (no == '6770') {
       return 'https://www.letskorail.com/ebizprd/EbizPrdPassKtxAirportView.do';
