@@ -183,7 +183,47 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   subtitle: const Text('저장된 일정과 예약된 알림을 모두 지웁니다'),
                   onTap: () async {
                     Navigator.pop(ctx);
-                    await widget.controller.resetTrip();
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dCtx) => AlertDialog(
+                        backgroundColor: AppColors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        title: const Text(
+                          '출국 여정을 초기화할까요?',
+                          style: TextStyle(
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        content: const Text(
+                          '저장된 출국 일정, 체크리스트 진행 내역, 보관 서류와 예약된 알림이 모두 삭제됩니다.',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: AppColors.subInk,
+                            height: 1.45,
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dCtx, false),
+                            child: const Text('취소'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(dCtx, true),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.red,
+                            ),
+                            child: const Text('초기화'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true) {
+                      await widget.controller.resetTrip();
+                    }
                   },
                 ),
               ],

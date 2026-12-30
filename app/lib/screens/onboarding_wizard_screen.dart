@@ -54,6 +54,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
 
   String _countryTag = '일본';
   String _companionTag = '혼자';
+  bool _userManuallyPickedCountry = false;
 
   @override
   void initState() {
@@ -81,6 +82,7 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       _selectedBoardingStopName = existing.selectedBoardingStopName;
       _countryTag = existing.countryTag;
       _companionTag = existing.companionTag;
+      _userManuallyPickedCountry = true;
     } else {
       final tomorrow = DateTime.now().add(const Duration(days: 1));
       _selectedDate = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
@@ -168,7 +170,97 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     });
   }
 
+  String? _inferCountryTagFromDestination(String rawDest) {
+    final d = rawDest.trim().toUpperCase();
+    if (d.isEmpty) return null;
+
+    const jpTokens = [
+      '도쿄', '나리타', '하네다', '오사카', '간사이', '후쿠오카', '삿포로', '치토세',
+      '오키나와', '나하', '나고야', '교토', '고베', '마쓰야마', '다카마쓰', '가고시마',
+      '구마모토', '시즈오카', '히로시마', '센다이', '요나고', '일본',
+      'NRT', 'HND', 'KIX', 'FUK', 'CTS', 'OKA', 'NGO',
+    ];
+    if (jpTokens.any(d.contains)) return '일본';
+
+    const seaTokens = [
+      '다낭', '하노이', '호치민', '나트랑', '냐짱', '푸꾸옥', '달랏', '베트남',
+      '방콕', '수완나품', '돈므앙', '치앙마이', '푸켓', '푸껫', '태국',
+      '싱가포르', '창이', '발리', '덴파사르', '자카르타', '인도네시아',
+      '마닐라', '세부', '보홀', '클락', '보라카이', '칼리보', '필리핀',
+      '코타키나발루', '쿠알라룸푸르', '말레이시아', '비엔티안', '라오스', '프놈펜', '시엠립',
+      'DAD', 'HAN', 'SGN', 'CXR', 'PQC', 'BKK', 'DMK', 'CNX', 'HKT',
+      'SIN', 'DPS', 'CGK', 'MNL', 'CEB', 'CRK', 'BKI', 'KUL',
+    ];
+    if (seaTokens.any(d.contains)) return '동남아';
+
+    const usTokens = [
+      '로스앤젤레스', '뉴욕', '샌프란시스코', '시애틀', '라스베이거스', '애틀랜타',
+      '달라스', '댈러스', '워싱턴', '보스턴', '시카고', '디트로이트', '미네아폴리스',
+      '호놀룰루', '하와이', '괌', '사이판', '밴쿠버', '토론토', '칸쿤', '미국', '캐나다',
+      'LAX', 'JFK', 'EWR', 'SFO', 'SEA', 'LAS', 'ATL', 'DFW', 'IAD',
+      'BOS', 'ORD', 'HNL', 'GUM', 'SPN', 'YVR', 'YYZ',
+    ];
+    if (usTokens.any(d.contains)) return '미주';
+
+    const euTokens = [
+      '파리', '런던', '히드로', '프랑크푸르트', '뮌헨', '로마', '밀라노', '베네치아',
+      '바르셀로나', '마드리드', '암스테르담', '취리히', '빈', '비엔나', '프라하',
+      '부다페스트', '이스탄불', '헬싱키', '리스본', '바르샤바', ' 자그레브', '유럽', '영국',
+      'CDG', 'LHR', 'FRA', 'MUC', 'FCO', 'MXP', 'BCN', 'MAD', 'AMS',
+      'ZRH', 'VIE', 'PRG', 'BUD', 'IST', 'HEL', 'WAW',
+    ];
+    if (euTokens.any(d.contains)) return '유럽';
+
+    const cnTokens = [
+      '타이베이', '타오위안', '송산', '가오슝', '타이중', '대만', '홍콩', '마카오',
+      '상하이', '푸동', '홍차오', '베이징', '칭다오', '광저우', '선전', '청두',
+      '항저우', '다롄', '하얼빈', '선양', '장가계', '옌지', '중국',
+      'TPE', 'TSA', 'KHH', 'HKG', 'MFM', 'PVG', 'SHA', 'PEK', 'PKX', 'TAO', 'CAN',
+    ];
+    if (cnTokens.any(d.contains)) return '중화권';
+
+    return null;
+  }
+
+  /// 검색창에 동네·역 이름(예: 강남역, 합정, 수원역)을 입력한 상태라면 해당 노선 내 일치 정거장을 자동 매칭
+  String? _matchStopFromSearchQuery(TransportStop stop, String rawQuery) {
+    final q = rawQuery.trim();
+    if (q.length < 2) return null;
+    // 노선 번호만 검색한 경우(예: '6009', 'A4100')는 기점 유지
+    if (RegExp(r'^[A-Za-z]?\d+(-\d+)?[A-Za-z]?$').hasMatch(q)) return null;
+
+    final candidates = stop.cityStopTimetables.isNotEmpty
+        ? stop.cityStopTimetables
+            .map((t) => t.stopName)
+            .where((s) => s.isNotEmpty && !s.contains('인천공항'))
+            .toList()
+        : stop.apiRouteStops
+            .where((s) => s.isNotEmpty && !s.contains('인천공항'))
+            .toList();
+    if (candidates.isEmpty) return null;
+
+    final tokens = q
+        .split(RegExp(r'[\s,·/-]+'))
+        .map((t) => t.trim())
+        .where((t) => t.length >= 2)
+        .toList();
+
+    for (final tok in [q, ...tokens]) {
+      final exactOrSub = candidates
+          .where((s) => s.toLowerCase().contains(tok.toLowerCase()))
+          .firstOrNull;
+      if (exactOrSub != null) return exactOrSub;
+
+      final fuzzy = candidates
+          .where((s) => TransportStop.isSameOrFuzzyStop(s, tok))
+          .firstOrNull;
+      if (fuzzy != null) return fuzzy;
+    }
+    return null;
+  }
+
   void _applyMatchedFlight(FlightInfo info) {
+    final inferredCountry = _inferCountryTagFromDestination(info.destination);
     setState(() {
       _flightCodeCtrl.text = info.flightId;
       _destinationCtrl.text = info.destination;
@@ -176,6 +268,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       _airline = info.airline;
       _checkinCounter = info.checkinCounter;
       _gate = info.gate;
+      if (inferredCountry != null) {
+        _countryTag = inferredCountry;
+      }
       _selectedTime = TimeOfDay(
         hour: info.departureDateTime.hour,
         minute: info.departureDateTime.minute,
@@ -196,9 +291,22 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
     setState(() {
       _searchingOrigin = false;
       _originResults = list;
-      if (list.isNotEmpty && _selectedOrigin == null) {
-        _selectedOrigin = list.first;
-        _customWalkMinutes = list.first.walkMinutes;
+      if (list.isNotEmpty) {
+        if (_selectedOrigin == null || q.trim().length >= 2) {
+          final first = list.first;
+          final matchedStopName = _matchStopFromSearchQuery(
+            first.matchedStop,
+            q,
+          );
+          if (_selectedOrigin == null || matchedStopName != null) {
+            _selectedOrigin = first;
+            _customWalkMinutes = first.walkMinutes;
+            if (matchedStopName != null) {
+              _selectedBoardingStopName = matchedStopName;
+              _customBusBoardingHm = null;
+            }
+          }
+        }
       }
     });
   }
@@ -249,11 +357,17 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
   Future<void> _completeWizard() async {
     if (_selectedOrigin == null) return;
     final stop = _selectedOrigin!.matchedStop;
-    final defaultStopName = stop.cityStopTimetables.isNotEmpty
-        ? stop.cityStopTimetables.first.stopName
-        : stop.apiRouteStops
-            .where((s) => s.isNotEmpty && !s.contains('인천공항'))
-            .firstOrNull;
+    final matchedFromQuery = _matchStopFromSearchQuery(
+      stop,
+      _originSearchCtrl.text,
+    );
+    final defaultStopName =
+        matchedFromQuery ??
+        (stop.cityStopTimetables.isNotEmpty
+            ? stop.cityStopTimetables.first.stopName
+            : stop.apiRouteStops
+                .where((s) => s.isNotEmpty && !s.contains('인천공항'))
+                .firstOrNull);
     final adjustedOrigin = OriginLocation(
       addressName: _selectedOrigin!.addressName,
       lat: _selectedOrigin!.lat,
@@ -262,6 +376,11 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       walkMinutes: _customWalkMinutes,
     );
 
+    final searchNeighborhood = _originSearchCtrl.text.trim();
+    final isJustBusCode = RegExp(
+      r'^[A-Za-z]?\d+(-\d+)?[A-Za-z]?$',
+    ).hasMatch(searchNeighborhood);
+
     await widget.controller.createOrReplacePlan(
       flight: _draftFlight,
       origin: adjustedOrigin,
@@ -269,6 +388,9 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
       transportMode: _transportMode,
       countryTag: _countryTag,
       companionTag: _companionTag,
+      homeAddress: (!isJustBusCode && searchNeighborhood.length >= 2)
+          ? searchNeighborhood
+          : '',
       busTimeConfirmed: true,
       customBusBoardingHm: _customBusBoardingHm,
       selectedBoardingStopName: _selectedBoardingStopName ?? defaultStopName,
@@ -656,6 +778,14 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
         TextField(
           controller: _destinationCtrl,
           style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+          onChanged: (val) {
+            if (!_userManuallyPickedCountry) {
+              final inferred = _inferCountryTagFromDestination(val);
+              if (inferred != null && inferred != _countryTag) {
+                setState(() => _countryTag = inferred);
+              }
+            }
+          },
           decoration: InputDecoration(
             hintText: '여행지 메모 (선택, 예: 도쿄, 오사카, 다낭)',
             hintStyle: const TextStyle(
@@ -901,10 +1031,17 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
                     final selected = _selectedOrigin?.matchedStop.id == s.id;
                     return InkWell(
                       onTap: () {
+                        final matchedStop = _matchStopFromSearchQuery(
+                          s,
+                          _originSearchCtrl.text,
+                        );
                         setState(() {
                           if (_selectedOrigin?.matchedStop.id != s.id) {
                             _customBusBoardingHm = null;
-                            _selectedBoardingStopName = null;
+                            _selectedBoardingStopName = matchedStop;
+                          } else if (matchedStop != null) {
+                            _selectedBoardingStopName = matchedStop;
+                            _customBusBoardingHm = null;
                           }
                           _selectedOrigin = item;
                           _customWalkMinutes = item.walkMinutes;
@@ -1346,7 +1483,10 @@ class _OnboardingWizardScreenState extends State<OnboardingWizardScreen> {
             return _softOptionPill(
               label: c,
               selected: _countryTag == c,
-              onTap: () => setState(() => _countryTag = c),
+              onTap: () => setState(() {
+                _countryTag = c;
+                _userManuallyPickedCountry = true;
+              }),
             );
           }).toList(),
         ),

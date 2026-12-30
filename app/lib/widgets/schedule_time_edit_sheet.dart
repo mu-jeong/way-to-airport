@@ -5,6 +5,7 @@ import '../models/trip_models.dart';
 import '../services/airline_checkin_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
+import 'bus_timetable_sheet.dart';
 
 /// 항공편 출발 시각·터미널 및 공항버스 탑승 시각·소요시간·도보시간 직접 수정 시트
 class ScheduleTimeEditSheet extends StatefulWidget {
@@ -42,6 +43,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
   late int _walkMinutes;
   late int _busRideMinutes;
   String? _customBusHm;
+  String? _selectedStopName;
 
   @override
   void initState() {
@@ -57,6 +59,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
         plan.customBusRideMinutes ??
         plan.origin.matchedStop.busRideMinutesFor(_terminal);
     _customBusHm = plan.customBusBoardingHm;
+    _selectedStopName = plan.selectedBoardingStopName;
   }
 
   TimeOfDay _parseHm(String hm) {
@@ -91,20 +94,37 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
     }
   }
 
-  Future<void> _pickCustomBusTime() async {
-    final fallbackHm = DateFormat('HH:mm').format(
-      widget.controller.schedule!.recommendedBusBoarding,
+  void _openInAppTimetablePicker() {
+    final plan = widget.controller.activePlan!;
+    final draftDep = DateTime(
+      _flightDate.year,
+      _flightDate.month,
+      _flightDate.day,
+      _flightTime.hour,
+      _flightTime.minute,
     );
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _parseHm(_customBusHm ?? fallbackHm),
-      helpText: '운수사에서 확인한 실제 버스 탑승 시각 입력',
+    BusTimetableSheet.show(
+      context,
+      stop: plan.origin.matchedStop,
+      terminal: _terminal,
+      flightDeparture: draftDep,
+      arrivalBufferMinutes: _bufferMinutes,
+      initialStopName:
+          _selectedStopName ??
+          widget.controller.schedule?.matchedOfficialStopName,
+      activeBoardingHm: _customBusHm,
+      onPickStopTime: (stopName, hmTime) {
+        setState(() {
+          _selectedStopName = stopName;
+          _customBusHm = hmTime;
+        });
+      },
+      onPickStopOnly: (stopName) {
+        setState(() {
+          _selectedStopName = stopName;
+        });
+      },
     );
-    if (picked != null) {
-      final hh = picked.hour.toString().padLeft(2, '0');
-      final mm = picked.minute.toString().padLeft(2, '0');
-      setState(() => _customBusHm = '$hh:$mm');
-    }
   }
 
   Future<void> _saveChanges() async {
@@ -117,6 +137,13 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
       _flightTime.hour,
       _flightTime.minute,
     );
+
+    if (_selectedStopName != null &&
+        _selectedStopName != plan.selectedBoardingStopName) {
+      await widget.controller.updateHomeAndBoardingStop(
+        selectedStopName: _selectedStopName,
+      );
+    }
 
     await widget.controller.updateScheduleOverrides(
       updatedFlight: plan.flight.copyWith(
@@ -141,6 +168,22 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
           duration: Duration(seconds: 2),
         ),
       );
+    }
+  }
+
+  Future<void> _pickCustomBusTime() async {
+    final fallbackHm = DateFormat('HH:mm').format(
+      widget.controller.schedule!.recommendedBusBoarding,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _parseHm(_customBusHm ?? fallbackHm),
+      helpText: '운수사에서 확인한 실제 버스 탑승 시각 입력',
+    );
+    if (picked != null) {
+      final hh = picked.hour.toString().padLeft(2, '0');
+      final mm = picked.minute.toString().padLeft(2, '0');
+      setState(() => _customBusHm = '$hh:$mm');
     }
   }
 
@@ -226,10 +269,39 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                             label: '${airlineInfo.airlineName} 공식 확인',
                             url: airlineInfo.checkinUrl,
                           ),
-                        _quickLinkChip(
-                          context,
-                          label: stop.officialCityTimetableLabel,
-                          url: stop.officialCityTimetableUrl,
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: _openInAppTimetablePicker,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.line),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.schedule_rounded,
+                                  size: 13,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${stop.busNo}번 공식 시간표에서 선택',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),

@@ -374,4 +374,30 @@ class ChecklistTemplateService {
       return item;
     }).toList();
   }
+
+  /// 여정 변경(노선·시각·국가·동행 수정) 시 기존 완료(체크) 상태와 사용자가 직접 추가한 항목(user_*)을 보존하며 병합
+  static List<ChecklistItem> mergeForUpdatedPlan({
+    required List<ChecklistItem> existing,
+    required String country,
+    required String companion,
+    FlightInfo? flight,
+  }) {
+    final doneById = <String, bool>{
+      for (final item in existing) item.id: item.isDone,
+    };
+    final userCustomItems = existing
+        .where((item) => item.id.startsWith('user_'))
+        .toList();
+
+    final freshTemplates = generate(
+      country: country,
+      companion: companion,
+      flight: flight,
+    ).map((tpl) {
+      final prevDone = doneById[tpl.id];
+      return prevDone != null ? tpl.copyWith(isDone: prevDone) : tpl;
+    }).toList();
+
+    return [...userCustomItems, ...freshTemplates];
+  }
 }

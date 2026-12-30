@@ -36,6 +36,23 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     return 3;
   }
 
+  bool _isPreviousDay(DateTime dt, DateTime flightDep) {
+    final a = DateTime(dt.year, dt.month, dt.day);
+    final b = DateTime(flightDep.year, flightDep.month, flightDep.day);
+    return a.isBefore(b);
+  }
+
+  String _nodeTimeLabel(
+    DateTime dt,
+    DateTime flightDep,
+    DateFormat hm,
+  ) {
+    if (_isPreviousDay(dt, flightDep)) {
+      return '전날 ${hm.format(dt)}';
+    }
+    return hm.format(dt);
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = widget.controller.activePlan!;
@@ -43,43 +60,65 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     final stop = plan.origin.matchedStop;
     final isBus = plan.transportMode == TransportMode.bus;
     final hm = DateFormat('HH:mm');
+    final now = widget.controller.now;
+    final isMoreThan24hAway =
+        schedule.flightDeparture.difference(now) > const Duration(hours: 24);
 
-    final autoStage = _computeCurrentActiveStage(
-      schedule,
-      widget.controller.now,
-    );
+    final autoStage = _computeCurrentActiveStage(schedule, now);
     final selectedIdx = _manualSelectedIdx ?? autoStage;
 
     final stages = <_JourneyNodeMeta>[
       _JourneyNodeMeta(
         index: 0,
-        label: '집 출발',
-        time: hm.format(schedule.leaveHomeTime),
+        label: isMoreThan24hAway ? '사전 준비' : '집 출발',
+        time: _nodeTimeLabel(
+          schedule.leaveHomeTime,
+          schedule.flightDeparture,
+          hm,
+        ),
         kind: _JourneyArtKind.homeSuitcase,
-        badgeCount: _tasksForStage(0, plan).where((e) => !e.isDone).length,
+        badgeCount: _tasksForStage(
+          0,
+          plan,
+          isMoreThan24hAway: isMoreThan24hAway,
+        ).where((e) => !e.isDone).length,
       ),
       _JourneyNodeMeta(
         index: 1,
         label: isBus ? '버스 탑승' : '전철 탑승',
-        time: hm.format(schedule.activeBoardingTime),
+        time: _nodeTimeLabel(
+          schedule.activeBoardingTime,
+          schedule.flightDeparture,
+          hm,
+        ),
         kind: isBus ? _JourneyArtKind.limousineBus : _JourneyArtKind.subway,
-        badgeCount: _tasksForStage(1, plan).where((e) => !e.isDone).length,
+        badgeCount: _tasksForStage(
+          1,
+          plan,
+          isMoreThan24hAway: isMoreThan24hAway,
+        ).where((e) => !e.isDone).length,
       ),
       _JourneyNodeMeta(
         index: 2,
         label: '공항 수속',
-        time: hm.format(schedule.activeAirportArrival),
+        time: _nodeTimeLabel(
+          schedule.activeAirportArrival,
+          schedule.flightDeparture,
+          hm,
+        ),
         kind: _JourneyArtKind.airportTerminal,
-        badgeCount: _tasksForStage(2, plan).where((e) => !e.isDone).length,
+        badgeCount: _tasksForStage(
+          2,
+          plan,
+          isMoreThan24hAway: isMoreThan24hAway,
+        ).where((e) => !e.isDone).length,
       ),
       _JourneyNodeMeta(
         index: 3,
         label: '항공기 탑승',
         time: hm.format(schedule.flightDeparture),
         kind: _JourneyArtKind.flightTakeoff,
-        badgeCount:
-            (plan.boardingPassImagePath != null ? 1 : 0) +
-            plan.entryDocuments.length,
+        badgeCount: 0,
       ),
     ];
 
@@ -270,6 +309,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
               schedule: schedule,
               stop: stop,
               isBus: isBus,
+              isMoreThan24hAway: isMoreThan24hAway,
               hm: hm,
             ),
           ),
@@ -278,19 +318,37 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     );
   }
 
-  List<ChecklistItem> _tasksForStage(int stageIdx, TripPlan plan) {
+  List<ChecklistItem> _tasksForStage(
+    int stageIdx,
+    TripPlan plan, {
+    required bool isMoreThan24hAway,
+  }) {
     switch (stageIdx) {
       case 0:
+        if (isMoreThan24hAway) {
+          final preUndone = plan.checklist
+              .where((e) => e.stage == ChecklistStage.preTrip && !e.isDone)
+              .toList();
+          return preUndone.take(3).toList();
+        }
         return plan.checklist
-            .where((e) => e.stage == ChecklistStage.departureDay)
+            .where((e) => e.stage == ChecklistStage.departureDay && !e.isDone)
+            .take(4)
             .toList();
       case 1:
         return plan.checklist
-            .where((e) => e.stage == ChecklistStage.preTrip)
+            .where(
+              (e) =>
+                  !e.isDone &&
+                  (e.id == 'core_checkin' || e.id.startsWith('cnt_')) &&
+                  e.hasLink,
+            )
+            .take(2)
             .toList();
       case 2:
         return plan.checklist
-            .where((e) => e.stage == ChecklistStage.atAirport)
+            .where((e) => e.stage == ChecklistStage.atAirport && !e.isDone)
+            .take(3)
             .toList();
       default:
         return [];
@@ -304,9 +362,14 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     required ReverseSchedule schedule,
     required TransportStop stop,
     required bool isBus,
+    required bool isMoreThan24hAway,
     required DateFormat hm,
   }) {
-    final tasks = _tasksForStage(stageIdx, plan);
+    final tasks = _tasksForStage(
+      stageIdx,
+      plan,
+      isMoreThan24hAway: isMoreThan24hAway,
+    );
     final checkinHours = AirlineCheckinService.resolveOpenHoursBefore(
       plan.flight,
       countryTag: plan.countryTag,
@@ -316,26 +379,44 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     );
     final checkinOpenFmt = DateFormat('M월 d일 HH:mm').format(checkinOpenTime);
     final airlineInfo = AirlineCheckinService.resolve(plan.flight);
+    final leaveTimeLabel = _isPreviousDay(
+          schedule.leaveHomeTime,
+          schedule.flightDeparture,
+        )
+        ? '전날(${schedule.leaveHomeTime.month}/${schedule.leaveHomeTime.day}) ${hm.format(schedule.leaveHomeTime)}'
+        : hm.format(schedule.leaveHomeTime);
+    final boardTimeLabel = _isPreviousDay(
+          schedule.activeBoardingTime,
+          schedule.flightDeparture,
+        )
+        ? '전날(${schedule.activeBoardingTime.month}/${schedule.activeBoardingTime.day}) ${hm.format(schedule.activeBoardingTime)}'
+        : hm.format(schedule.activeBoardingTime);
 
     String headerTitle;
     String headerDesc;
     Widget? stageQuickAction;
 
     if (stageIdx == 0) {
-      headerTitle = '${hm.format(schedule.leaveHomeTime)} 집에서 출발';
-      headerDesc =
-          '정류장까지 도보 ${plan.origin.walkMinutes}분과 대기 여유 5분을 포함한 시각이에요. 현관을 나서기 전 아래 준비물을 확인해 주세요.';
+      if (isMoreThan24hAway) {
+        headerTitle = '출국 전 미리 챙길 준비 ($leaveTimeLabel 집 출발 예정)';
+        headerDesc =
+            '출발 당일 허둥대지 않도록 여권·입국신고서·로밍 등 사전 준비를 먼저 마쳐 두세요.';
+      } else {
+        headerTitle = '$leaveTimeLabel 집에서 출발';
+        headerDesc =
+            '정류장까지 도보 ${plan.origin.walkMinutes}분과 대기 여유 5분을 포함한 시각이에요. 현관을 나서기 전 아래 핵심 항목을 점검하세요.';
+      }
     } else if (stageIdx == 1) {
       final activeStopLabel =
           plan.selectedBoardingStopName ??
           schedule.matchedOfficialStopName ??
           stop.stationName;
       headerTitle = isBus
-          ? '${hm.format(schedule.activeBoardingTime)} ${stop.busNo}번 공항버스 탑승'
-          : '${hm.format(schedule.activeBoardingTime)} ${stop.subwayStation} 탑승';
+          ? '$boardTimeLabel ${stop.busNo}번 공항버스 탑승'
+          : '$boardTimeLabel ${stop.subwayStation} 탑승';
       headerDesc = isBus
-          ? '$activeStopLabel · 공항까지 약 ${schedule.effectiveBusRideMinutes}분 걸려요. 이동하면서 모바일 체크인과 전자입국신고서를 미리 마쳐두면 편해요.'
-          : '${stop.subwayRoute} · 공항까지 약 ${stop.subwayRideMinutesFor(plan.flight.terminal)}분 걸려요. 이동 중 아래 온라인 사전 준비를 점검해 보세요.';
+          ? '$activeStopLabel · 공항까지 약 ${schedule.effectiveBusRideMinutes}분 소요 예정이에요. 차 안에서 모바일 체크인과 입국신고서 QR을 미리 준비해 두면 편해요.'
+          : '${stop.subwayRoute} · 공항까지 약 ${stop.subwayRideMinutesFor(plan.flight.terminal)}분 소요 예정이에요. 이동 중 온라인 체크인과 입국신고서를 점검해 보세요.';
       if (isBus) {
         stageQuickAction = OutlinedButton.icon(
           onPressed: () => BusTimetableSheet.show(
@@ -356,7 +437,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
           ),
           icon: const Icon(Icons.schedule_rounded, size: 15),
           label: const Text(
-            '노선 시간표 · 경유 정류장 보기',
+            '공식 시간표 · 출발 정류장 변경',
             style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
           ),
         );
@@ -438,7 +519,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  stageIdx == 1 ? '출국 전 · 이동 중 체크할 일' : '이 단계에서 해야 할 일',
+                  stageIdx == 1 ? '이동 중 모바일 체크 항목' : '지금 챙길 핵심 할 일',
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -552,12 +633,85 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Divider(height: 1, color: AppColors.line),
             ),
-            _buildStage3BoardingAndEntryVault(context, plan),
-            const SizedBox(height: 12),
+            _staticTipRow('모바일 탑승권과 입국신고서 QR·PDF는 바로 아래 [탑승권 · 입국서류 보관함] 카드에서 원탭으로 열 수 있어요.'),
+            const SizedBox(height: 6),
             _staticTipRow('보조배터리는 기내 선반에 넣지 말고 좌석 주머니나 몸에 직접 소지해 주세요.'),
             const SizedBox(height: 6),
             _staticTipRow('이륙 전 비행기 모드를 켜고, 현지 착륙 후 eSIM 데이터 로밍을 활성화하세요.'),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _staticTipRow(String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Icon(Icons.circle, size: 5, color: AppColors.primary),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text.keepAll,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppColors.subInk,
+              height: 1.4,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 홈 화면에서 숨기지 않고 언제든 1탭으로 탑승권 QR과 사전입국신고서를 꺼내 보는 전용 보관함 카드
+class TravelDocumentsVaultCard extends StatelessWidget {
+  final TripController controller;
+
+  const TravelDocumentsVaultCard({
+    super.key,
+    required this.controller,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = controller.activePlan!;
+    final bpPath = plan.boardingPassImagePath;
+    final hasBpFile = bpPath != null && File(bpPath).existsSync();
+    final savedCount = (hasBpFile ? 1 : 0) + plan.entryDocuments.length;
+
+    return CleanCard(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                '탑승권 · 입국서류 보관함',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              SoftBadge(
+                text: savedCount > 0 ? '보관 서류 $savedCount건' : '오프라인 열람 지원',
+                backgroundColor: savedCount > 0
+                    ? AppColors.greenSoft
+                    : AppColors.surfaceSubtle,
+                textColor: savedCount > 0 ? AppColors.green : AppColors.muted,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildStage3BoardingAndEntryVault(context, plan),
         ],
       ),
     );
@@ -705,7 +859,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                     ),
                     TextButton(
                       onPressed: () =>
-                          widget.controller.removeBoardingPassImage(),
+                          controller.removeBoardingPassImage(),
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.red,
                         visualDensity: VisualDensity.compact,
@@ -911,8 +1065,8 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                               ),
                             ),
                             GestureDetector(
-                              onTap: () => widget.controller
-                                  .removeEntryDocument(doc.id),
+                              onTap: () =>
+                                  controller.removeEntryDocument(doc.id),
                               child: const Padding(
                                 padding: EdgeInsets.all(4),
                                 child: Icon(
@@ -989,7 +1143,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     final savedPath =
         await TravelDocumentService.pickAndSaveBoardingPassImage();
     if (savedPath == null) return;
-    await widget.controller.saveBoardingPassImage(savedPath);
+    await controller.saveBoardingPassImage(savedPath);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('항공권 · 탑승권 이미지를 기기에 안전하게 저장했어요.')),
@@ -1000,7 +1154,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
   Future<void> _pickEntryFile(BuildContext context) async {
     final picked = await TravelDocumentService.pickAndSaveEntryFile();
     if (picked == null) return;
-    await widget.controller.addEntryDocumentFile(
+    await controller.addEntryDocumentFile(
       title: picked.fileName,
       savedLocalPath: picked.savedPath,
     );
@@ -1069,7 +1223,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     );
 
     if (ok == true && urlCtrl.text.trim().isNotEmpty) {
-      await widget.controller.addEntryDocumentLink(
+      await controller.addEntryDocumentLink(
         title: titleCtrl.text.trim().isEmpty
             ? '사전입국신고서 링크'
             : titleCtrl.text.trim(),
@@ -1169,29 +1323,6 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _staticTipRow(String text) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
-          child: Icon(Icons.circle, size: 5, color: AppColors.primary),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text.keepAll,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.subInk,
-              height: 1.4,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

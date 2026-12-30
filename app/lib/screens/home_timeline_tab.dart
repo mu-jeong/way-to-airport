@@ -21,6 +21,30 @@ class HomeTimelineTab extends StatelessWidget {
     required this.onNavigateToTransport,
   });
 
+  bool _isPreviousCalendarDay(DateTime dt, DateTime flightDep) {
+    final a = DateTime(dt.year, dt.month, dt.day);
+    final b = DateTime(flightDep.year, flightDep.month, flightDep.day);
+    return a.isBefore(b);
+  }
+
+  String _formatTimeColumn(DateTime dt, DateTime flightDep, DateFormat hm) {
+    if (_isPreviousCalendarDay(dt, flightDep)) {
+      return '전날\n${hm.format(dt)}';
+    }
+    return hm.format(dt);
+  }
+
+  String _formatInlineTimeWithDay(
+    DateTime dt,
+    DateTime flightDep,
+    DateFormat hm,
+  ) {
+    if (_isPreviousCalendarDay(dt, flightDep)) {
+      return '전날(${dt.month}/${dt.day}) ${hm.format(dt)}';
+    }
+    return hm.format(dt);
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = controller.activePlan!;
@@ -30,11 +54,9 @@ class HomeTimelineTab extends StatelessWidget {
     final dateFmt = DateFormat('M월 d일 (E)', 'ko_KR');
     final isBus = plan.transportMode == TransportMode.bus;
     final airlineCheckin = AirlineCheckinService.resolve(plan.flight);
-
-    final undonePriority = plan.checklist
-        .where((item) => !item.isDone)
-        .take(4)
-        .toList();
+    final totalChecklistCount = plan.checklist.length;
+    final doneChecklistCount = plan.checklist.where((e) => e.isDone).length;
+    final undoneChecklistCount = totalChecklistCount - doneChecklistCount;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
@@ -53,11 +75,15 @@ class HomeTimelineTab extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
-        // 4단계 시각 일러스트 여정 타임라인 & 단계별 할 일 + 항공기 탑승 서류 보관함
+        // 4단계 시각 일러스트 여정 타임라인 & 현재 시점 맞춤 할 일
         VisualJourneyTimelineCard(
           controller: controller,
           onOpenChecklistTab: onNavigateToChecklist,
         ),
+        const SizedBox(height: 14),
+
+        // 숨기지 않고 홈에서 1탭으로 여는 모바일 탑승권 · 입국신고서 오프라인 보관함
+        TravelDocumentsVaultCard(controller: controller),
         const SizedBox(height: 14),
 
         if (isBus && schedule.isOutsideBusHours)
@@ -192,7 +218,11 @@ class HomeTimelineTab extends StatelessWidget {
               ),
 
               _timelineStep(
-                time: hm.format(schedule.startPrepTime),
+                time: _formatTimeColumn(
+                  schedule.startPrepTime,
+                  schedule.flightDeparture,
+                  hm,
+                ),
                 title: '외출 준비 시작',
                 subtitle: '여권과 보조배터리를 챙기고 항공편 운항 상태·혼잡도를 확인해요',
                 alertKey: 'flight5h',
@@ -200,8 +230,17 @@ class HomeTimelineTab extends StatelessWidget {
                 alertOn: plan.alertToggles['flight5h'] ?? true,
               ),
               _timelineStep(
-                time: hm.format(schedule.leaveHomeTime),
-                title: '집에서 출발',
+                time: _formatTimeColumn(
+                  schedule.leaveHomeTime,
+                  schedule.flightDeparture,
+                  hm,
+                ),
+                title: _isPreviousCalendarDay(
+                      schedule.leaveHomeTime,
+                      schedule.flightDeparture,
+                    )
+                    ? '집에서 출발 (이륙 전날 밤 · ${schedule.leaveHomeTime.month}/${schedule.leaveHomeTime.day})'
+                    : '집에서 출발',
                 subtitle:
                     '출발 정거장까지 도보 ${plan.origin.walkMinutes}분과 대기 여유 5분을 반영했어요',
                 alertKey: 'leave15m',
@@ -210,7 +249,11 @@ class HomeTimelineTab extends StatelessWidget {
                 highlight: true,
               ),
               _timelineStep(
-                time: hm.format(schedule.activeBoardingTime),
+                time: _formatTimeColumn(
+                  schedule.activeBoardingTime,
+                  schedule.flightDeparture,
+                  hm,
+                ),
                 title: isBus
                     ? '${stop.busNo}번 공항버스 탑승${schedule.isCustomBusTimeActive ? ' (직접 선택)' : (schedule.isOfficialTimetableApplied ? ' (공식 시간표)' : '')}'
                     : '${stop.subwayStation} 지하철 탑승',
@@ -266,7 +309,11 @@ class HomeTimelineTab extends StatelessWidget {
                     : null,
               ),
               _timelineStep(
-                time: hm.format(schedule.activeAirportArrival),
+                time: _formatTimeColumn(
+                  schedule.activeAirportArrival,
+                  schedule.flightDeparture,
+                  hm,
+                ),
                 title: '인천공항 ${plan.flight.terminal.code} 도착',
                 subtitle:
                     '카운터 ${plan.flight.checkinCounter} 수속 · ${controller.bestGate?.gateName ?? '출국장'} 입장',
@@ -327,129 +374,61 @@ class HomeTimelineTab extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
-        // 놓치기 쉬운 준비물 요약 카드
+        // 중복 나열을 덜어낸 슬림 체크리스트 진행률 요약 바 (체크리스트 탭 원탭 이동)
         CleanCard(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+          onTap: onNavigateToChecklist,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    '챙겨야 할 준비물',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: onNavigateToChecklist,
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    child: const Text(
-                      '전체보기',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              if (undonePriority.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Text(
-                    '모든 준비물을 빠짐없이 완료했어요.',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: AppColors.green,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                )
-              else
-                ...undonePriority.map(
-                  (item) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        GestureDetector(
-                          onTap: () =>
-                              controller.toggleChecklistItem(item.id),
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            margin: const EdgeInsets.only(top: 1),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.line,
-                                width: 2,
-                              ),
-                            ),
+                        Text(
+                          undoneChecklistCount == 0
+                              ? '출국 준비 체크리스트를 모두 완료했어요'
+                              : '출국 준비 체크리스트 · $undoneChecklistCount개 남음',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              GestureDetector(
-                                onTap: () =>
-                                    controller.toggleChecklistItem(item.id),
-                                child: Text(
-                                  item.title.keepAll,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.ink,
-                                    height: 1.38,
-                                  ),
-                                ),
-                              ),
-                              if (item.hasLink) ...[
-                                const SizedBox(height: 5),
-                                GestureDetector(
-                                  onTap: () => LinkLauncher.open(
-                                    context,
-                                    item.linkUrl!,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        item.linkLabel ?? '바로가기',
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      const Icon(
-                                        Icons.open_in_new_rounded,
-                                        size: 13,
-                                        color: AppColors.primary,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ],
+                        const SizedBox(height: 3),
+                        Text(
+                          '${plan.countryTag} · ${plan.companionTag} 맞춤 준비물 ($doneChecklistCount / $totalChecklistCount 완료)',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.subInk,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                   ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.subInk,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 11),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: LinearProgressIndicator(
+                  value: totalChecklistCount == 0
+                      ? 0
+                      : doneChecklistCount / totalChecklistCount,
+                  minHeight: 7,
+                  backgroundColor: AppColors.surfaceSubtle,
+                  color: undoneChecklistCount == 0
+                      ? AppColors.green
+                      : AppColors.primary,
                 ),
+              ),
             ],
           ),
         ),
@@ -600,16 +579,29 @@ class HomeTimelineTab extends StatelessWidget {
         subHeaderLabel =
             '여행 전날부터 시간 단위 카운트다운이 시작됩니다';
       }
-      mainStatusDisplay =
-          '출국 D-$dDays · ${hm.format(schedule.leaveHomeTime)} 집 출발';
+      final leaveHeroText = _formatInlineTimeWithDay(
+        schedule.leaveHomeTime,
+        schedule.flightDeparture,
+        hm,
+      );
+      mainStatusDisplay = '출국 D-$dDays · $leaveHeroText 집 출발';
     } else {
       DateTime targetTime;
       if (now.isBefore(schedule.leaveHomeTime)) {
-        subHeaderLabel = '집에서 출발(${hm.format(schedule.leaveHomeTime)})까지';
+        final leaveHeroText = _formatInlineTimeWithDay(
+          schedule.leaveHomeTime,
+          schedule.flightDeparture,
+          hm,
+        );
+        subHeaderLabel = '집에서 출발($leaveHeroText)까지';
         targetTime = schedule.leaveHomeTime;
       } else if (now.isBefore(schedule.activeBoardingTime)) {
-        subHeaderLabel =
-            '교통편 탑승(${hm.format(schedule.activeBoardingTime)})까지';
+        final boardHeroText = _formatInlineTimeWithDay(
+          schedule.activeBoardingTime,
+          schedule.flightDeparture,
+          hm,
+        );
+        subHeaderLabel = '교통편 탑승($boardHeroText)까지';
         targetTime = schedule.activeBoardingTime;
       } else if (now.isBefore(schedule.activeAirportArrival)) {
         subHeaderLabel =
@@ -854,10 +846,11 @@ class HomeTimelineTab extends StatelessWidget {
               padding: const EdgeInsets.only(top: 1, right: 8),
               child: Text(
                 time,
-                maxLines: 1,
+                maxLines: 2,
                 softWrap: false,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: time.contains('\n') ? 12.5 : 14,
+                  height: 1.25,
                   fontWeight: FontWeight.w800,
                   color: highlight ? AppColors.primary : AppColors.ink,
                   fontFeatures: const [FontFeature.tabularFigures()],

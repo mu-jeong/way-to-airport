@@ -259,4 +259,112 @@ void main() {
     expect(bus6009.cityStopTimetables.length, greaterThanOrEqualTo(15));
     expect(bus4100.cityStopTimetables.length, greaterThanOrEqualTo(10));
   });
+
+  testWidgets('여정 수정 시 체크리스트 완료·개인 항목이 보존되고 새벽 비행기 전날 표시와 서류 보관함이 홈에 노출된다', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const stop = TransportStop(
+      id: 'seoul_6002',
+      region: '서울',
+      stationName: '청량리·합정 (6002)',
+      keywords: ['6002', '합정'],
+      lat: 37.54946,
+      lng: 126.91373,
+      busNo: '6002',
+      busType: '공항리무진',
+      fare: 17000,
+      firstBus: '04:30',
+      lastBus: '21:00',
+      intervalMin: 20,
+      rideMinT1: 55,
+      rideMinT2: 73,
+      subwayStation: '합정역',
+      subwayRoute: '공항철도',
+      subwayFare: 4450,
+      subwayRideMinT1: 58,
+      subwayRideMinT2: 65,
+      subwayTransfers: 0,
+      cityStopTimetables: [
+        CityStopTimetable(stopName: '합정역', times: ['20:30', '21:00']),
+      ],
+    );
+
+    final controller = TripController();
+    await controller.createOrReplacePlan(
+      flight: FlightInfo(
+        flightId: 'KE703',
+        airline: '대한항공',
+        destination: '도쿄/나리타',
+        departureDateTime: DateTime(2027, 1, 15, 13, 35),
+        terminal: AirportTerminal.t2,
+      ),
+      origin: const OriginLocation(
+        addressName: '합정역 인근',
+        lat: 37.54,
+        lng: 126.91,
+        matchedStop: stop,
+        walkMinutes: 7,
+      ),
+      arrivalBufferMinutes: 180,
+      transportMode: TransportMode.bus,
+      countryTag: '일본',
+      companionTag: '혼자',
+    );
+
+    // 여권 실물 확인 완료 체크 & 개인 준비물 추가
+    await controller.toggleChecklistItem('core_passport_real');
+    await controller.addCustomChecklistItem(
+      title: '고혈압 상비약 챙기기',
+      stage: ChecklistStage.departureDay,
+      categoryTag: '의약품',
+    );
+
+    // 새벽 01:40 출발 미주 노선으로 여정 변경 -> 기존 체크 및 개인 항목 유지 + 새벽 전날 표시 확인
+    await controller.createOrReplacePlan(
+      flight: FlightInfo(
+        flightId: 'KE011',
+        airline: '대한항공',
+        destination: '로스앤젤레스',
+        departureDateTime: DateTime(2027, 1, 15, 1, 40),
+        terminal: AirportTerminal.t2,
+      ),
+      origin: const OriginLocation(
+        addressName: '합정역 인근',
+        lat: 37.54,
+        lng: 126.91,
+        matchedStop: stop,
+        walkMinutes: 7,
+      ),
+      arrivalBufferMinutes: 180,
+      transportMode: TransportMode.bus,
+      countryTag: '미주',
+      companionTag: '혼자',
+    );
+
+    final updatedList = controller.activePlan!.checklist;
+    expect(
+      updatedList.firstWhere((e) => e.id == 'core_passport_real').isDone,
+      isTrue,
+    );
+    expect(
+      updatedList.any((e) => e.title == '고혈압 상비약 챙기기'),
+      isTrue,
+    );
+    expect(updatedList.any((e) => e.id == 'cnt_us_esta'), isTrue);
+    expect(updatedList.any((e) => e.id == 'cnt_jp_vjw'), isFalse);
+
+    controller.isLoading = false;
+    await tester.pumpWidget(WayToAirportApp(controller: controller));
+    await tester.pump();
+
+    // 홈 화면에서 바로 새벽 비행기 전날 출발 안내와 탑승권·입국서류 보관함이 노출됨
+    expect(find.textContaining('전날'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('탑승권 · 입국서류 보관함'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('탑승권 · 입국서류 보관함'), findsOneWidget);
+
+    controller.dispose();
+  });
 }

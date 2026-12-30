@@ -121,39 +121,53 @@ class TripController extends ChangeNotifier {
     String? selectedBoardingStopName,
     int? customBusRideMinutes,
   }) async {
-    final checklist = ChecklistTemplateService.generate(
-      country: countryTag,
-      companion: companionTag,
-      flight: flight,
-    );
+    final prev = activePlan;
+    final checklist = prev != null
+        ? ChecklistTemplateService.mergeForUpdatedPlan(
+            existing: prev.checklist,
+            country: countryTag,
+            companion: companionTag,
+            flight: flight,
+          )
+        : ChecklistTemplateService.generate(
+            country: countryTag,
+            companion: companionTag,
+            flight: flight,
+          );
+
+    const defaultAlerts = {
+      'd3': true,
+      'checkin24h': true,
+      'd1Evening': true,
+      'flight5h': true,
+      'board1h': true,
+      'leave15m': true,
+      'leaveNow': true,
+      'airportArrive': true,
+    };
 
     final plan = TripPlan(
       flight: flight,
       origin: origin,
       arrivalBufferMinutes: arrivalBufferMinutes,
       transportMode: transportMode,
-      useEarlySafeBus: false,
+      useEarlySafeBus: prev?.useEarlySafeBus ?? false,
       countryTag: countryTag,
       companionTag: companionTag,
       checklist: checklist,
-      alertToggles: const {
-        'd3': true,
-        'checkin24h': true,
-        'd1Evening': true,
-        'flight5h': true,
-        'board1h': true,
-        'leave15m': true,
-        'leaveNow': true,
-        'airportArrive': true,
-      },
-      ongoingBannerEnabled: true,
-      homeAddress: homeAddress.trim(),
+      alertToggles: prev != null
+          ? {...defaultAlerts, ...prev.alertToggles}
+          : defaultAlerts,
+      ongoingBannerEnabled: prev?.ongoingBannerEnabled ?? true,
+      homeAddress: homeAddress.trim().isNotEmpty
+          ? homeAddress.trim()
+          : (prev?.homeAddress ?? ''),
       busTimeConfirmed: true,
       customBusBoardingHm: customBusBoardingHm,
       selectedBoardingStopName: selectedBoardingStopName,
       customBusRideMinutes: customBusRideMinutes,
-      boardingPassImagePath: activePlan?.boardingPassImagePath,
-      entryDocuments: activePlan?.entryDocuments ?? const [],
+      boardingPassImagePath: prev?.boardingPassImagePath,
+      entryDocuments: prev?.entryDocuments ?? const [],
     );
 
     await _notifications.requestPermissions();
