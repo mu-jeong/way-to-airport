@@ -10,6 +10,7 @@ create table if not exists public.flight_departures (
   dep_time text not null,           -- 'HH:mm'    (예: '13:35')
   airline text not null default '항공사',
   destination text not null default '국제선',
+  airport_code text not null default '',
   terminal text not null default 'T1', -- 'T1' 또는 'T2'
   checkin_counter text not null default '미정',
   gate text not null default '-',
@@ -73,3 +74,31 @@ create policy "Allow public read gate_congestions"
   on public.gate_congestions for select
   to anon, authenticated
   using (true);
+
+-- 4. 해외 GitHub Actions 러너의 공공데이터포털 방화벽 타임아웃 우회용 서울 리전(ap-northeast-2) service_role 전용 RPC
+create extension if not exists http with schema extensions;
+
+create or replace function public.proxy_data_go_kr(target_url text)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  resp extensions.http_response;
+begin
+  if target_url not like 'https://apis.data.go.kr/%' then
+    raise exception 'Only apis.data.go.kr is allowed';
+  end if;
+  perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '25000');
+  perform extensions.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '15000');
+  select * into resp from extensions.http_get(target_url);
+  if resp.status < 200 or resp.status >= 300 then
+    raise exception 'Upstream HTTP status %', resp.status;
+  end if;
+  return resp.content;
+end;
+$$;
+
+revoke all on function public.proxy_data_go_kr(text) from public, anon, authenticated;
+grant execute on function public.proxy_data_go_kr(text) to service_role;
