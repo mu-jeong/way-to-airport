@@ -1,4 +1,4 @@
-package com.waytoairport.way_to_airport
+package com.waytoairport
 
 import io.flutter.embedding.android.FlutterActivity
 
