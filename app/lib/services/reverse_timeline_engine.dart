@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 import '../models/trip_models.dart';
 import 'airline_checkin_service.dart';
+import 'subway_route_service.dart';
 
 class ReverseTimelineEngine {
   /// 배차간격으로 가상의 버스 도착 시각을 유추하지 않고,
@@ -71,10 +72,67 @@ class ReverseTimelineEngine {
     final firstMinutes = _parseHHMM(stop.firstBus);
     final lastMinutes = _parseHHMM(stop.lastBus);
 
-    final subwayRideMin = stop.subwayRideMinutesFor(flight.terminal);
-    final subwayBoarding = targetArrival.subtract(
+    // 지하철 · 공항철도 역간 다익스트라 최단시간 + 역별 차등 환승시간 + DB 주간 시간표 매칭
+    final requestedSubwayStation = plan.effectiveSubwayStation;
+    final subwayEst = SubwayRouteService.instance.estimateRoute(
+      departureStation: requestedSubwayStation,
+      terminal: flight.terminal,
+      useArexExpress: plan.useArexExpress,
+      targetArrivalTime: targetArrival,
+    );
+
+    final subwayRideMin =
+        plan.customSubwayRideMinutes ??
+        subwayEst?.totalMinutes ??
+        stop.subwayRideMinutesFor(flight.terminal);
+    final cutoffSubway = targetArrival.subtract(
       Duration(minutes: subwayRideMin),
     );
+
+    DateTime recSubway = cutoffSubway;
+    DateTime earlySubway = cutoffSubway.subtract(const Duration(minutes: 15));
+    bool subwayTimetableApplied = false;
+
+    final depSubwayTable = subwayEst?.departureTimetable;
+    if (depSubwayTable != null) {
+      final times = depSubwayTable.timesForDate(cutoffSubway);
+      if (times.isNotEmpty) {
+        final subCandidates = <DateTime>[];
+        for (final baseOffset in const [-1, 0]) {
+          final day = DateTime(
+            cutoffSubway.year,
+            cutoffSubway.month,
+            cutoffSubway.day,
+          ).add(Duration(days: baseOffset));
+          for (final hmStr in times) {
+            subCandidates.add(day.add(Duration(minutes: _parseHHMM(hmStr))));
+          }
+        }
+        subCandidates.sort();
+
+        int subBestIdx = -1;
+        for (int i = 0; i < subCandidates.length; i++) {
+          if (!subCandidates[i].isAfter(cutoffSubway)) {
+            subBestIdx = i;
+          }
+        }
+        if (subBestIdx >= 0 &&
+            cutoffSubway.difference(subCandidates[subBestIdx]).inMinutes <=
+                120) {
+          recSubway = subCandidates[subBestIdx];
+          final stepBack = depSubwayTable.isExpress &&
+                  depSubwayTable.lineName.contains('공항')
+              ? 1
+              : 2;
+          earlySubway = subBestIdx >= stepBack
+              ? subCandidates[subBestIdx - stepBack]
+              : (subBestIdx >= 1
+                    ? subCandidates[subBestIdx - 1]
+                    : recSubway.subtract(const Duration(minutes: 15)));
+          subwayTimetableApplied = true;
+        }
+      }
+    }
 
     final isBus = plan.transportMode == TransportMode.bus;
 
@@ -92,9 +150,24 @@ class ReverseTimelineEngine {
       customBoardingDt = candidate;
     }
 
+    DateTime? customSubwayDt;
+    if (!isBus &&
+        plan.customSubwayBoardingHm != null &&
+        plan.customSubwayBoardingHm!.trim().isNotEmpty) {
+      final mins = _parseHHMM(plan.customSubwayBoardingHm!);
+      var candidate = DateTime(dep.year, dep.month, dep.day).add(
+        Duration(minutes: mins),
+      );
+      if (candidate.isAfter(dep)) {
+        candidate = candidate.subtract(const Duration(days: 1));
+      }
+      customSubwayDt = candidate;
+    }
+
     final activeBoarding = isBus
         ? (customBoardingDt ?? (plan.useEarlySafeBus ? earlyBus : recBus))
-        : subwayBoarding;
+        : (customSubwayDt ??
+              (plan.useEarlySafeBus ? earlySubway : recSubway));
 
     final checkBusDt = customBoardingDt ?? recBus;
     final dayBase = DateTime(checkBusDt.year, checkBusDt.month, checkBusDt.day);
@@ -105,6 +178,22 @@ class ReverseTimelineEngine {
     }
     final outsideHours =
         checkBusDt.isBefore(firstBusDt) || checkBusDt.isAfter(lastBusDt);
+
+    final subFirstMin = _parseHHMM(subwayEst?.firstTrainHm ?? '05:20');
+    final subLastMin = _parseHHMM(subwayEst?.lastTrainHm ?? '23:45');
+    final checkSubDt = customSubwayDt ?? recSubway;
+    final subDayBase = DateTime(
+      checkSubDt.year,
+      checkSubDt.month,
+      checkSubDt.day,
+    );
+    final firstSubDt = subDayBase.add(Duration(minutes: subFirstMin));
+    var lastSubDt = subDayBase.add(Duration(minutes: subLastMin));
+    if (lastSubDt.isBefore(firstSubDt)) {
+      lastSubDt = lastSubDt.add(const Duration(days: 1));
+    }
+    final outsideSubwayHours =
+        checkSubDt.isBefore(firstSubDt) || checkSubDt.isAfter(lastSubDt);
 
     final activeArrival = activeBoarding.add(
       Duration(minutes: isBus ? busRideMin : subwayRideMin),
@@ -122,9 +211,20 @@ class ReverseTimelineEngine {
         : oneHourBeforeLeave;
 
     final fmt = DateFormat('HH:mm');
+    final effectiveSubwayStation =
+        subwayEst?.departureDisplay ?? requestedSubwayStation;
+    final effectiveSubwayRoute =
+        subwayEst?.routeSummary ?? stop.subwayRoute;
+    final effectiveSubwayBreakdown =
+        subwayEst?.breakdownSummary ??
+        '약 $subwayRideMin분 소요 · 환승 ${stop.subwayTransfers}회';
+    final effectiveSubwayFare = subwayEst?.estimatedFare ?? stop.subwayFare;
+    final effectiveSubwayTransfers =
+        subwayEst?.transferCount ?? stop.subwayTransfers;
+
     final transportLabel = isBus
         ? '${stop.busNo}번 공항버스'
-        : '${stop.subwayStation} 지하철 · 공항철도';
+        : '$effectiveSubwayStation 지하철 · 공항철도';
 
     final d3Date = DateTime(dep.year, dep.month, dep.day)
         .subtract(const Duration(days: 3))
@@ -214,16 +314,26 @@ class ReverseTimelineEngine {
       recommendedBusBoarding: recBus,
       earlyBusBoarding: earlyBus,
       lateBusBoarding: lateBus,
-      subwayBoarding: subwayBoarding,
+      subwayBoarding: recSubway,
+      earlySubwayBoarding: earlySubway,
       activeBoardingTime: activeBoarding,
       activeAirportArrival: activeArrival,
       leaveHomeTime: leaveHome,
       startPrepTime: startPrep,
       isOutsideBusHours: outsideHours,
+      isOutsideSubwayHours: outsideSubwayHours,
       isCustomBusTimeActive: customBoardingDt != null,
+      isCustomSubwayTimeActive: customSubwayDt != null,
       isOfficialTimetableApplied: officialApplied,
+      isSubwayTimetableApplied: subwayTimetableApplied,
       matchedOfficialStopName: matchedStopTable?.stopName,
       effectiveBusRideMinutes: busRideMin,
+      effectiveSubwayRideMinutes: subwayRideMin,
+      effectiveSubwayStationName: effectiveSubwayStation,
+      effectiveSubwayRouteSummary: effectiveSubwayRoute,
+      effectiveSubwayBreakdownSummary: effectiveSubwayBreakdown,
+      effectiveSubwayFare: effectiveSubwayFare,
+      effectiveSubwayTransferCount: effectiveSubwayTransfers,
       alerts: alerts,
     );
   }

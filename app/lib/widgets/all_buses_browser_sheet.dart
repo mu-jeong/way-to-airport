@@ -67,6 +67,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final media = MediaQuery.of(context);
     return SizedBox(
       height: media.size.height * 0.86,
@@ -92,7 +93,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         '공항버스 노선 찾기',
                         style: TextStyle(
                           fontSize: 20,
@@ -104,7 +105,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                       const SizedBox(height: 2),
                       Text(
                         '전국 $_totalBusCount개 인천공항 운행 노선',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.muted,
                         ),
@@ -114,7 +115,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, color: AppColors.subInk),
+                  icon: Icon(Icons.close, color: AppColors.subInk),
                 ),
               ],
             ),
@@ -124,13 +125,14 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: TextField(
               controller: _searchCtrl,
+              style: TextStyle(fontSize: 14, color: AppColors.ink),
               decoration: InputDecoration(
                 hintText: '노선 번호(6009, A4100) 또는 동네·역 이름',
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontSize: 14,
                   color: AppColors.muted,
                 ),
-                prefixIcon: const Icon(Icons.search, color: AppColors.muted),
+                prefixIcon: Icon(Icons.search, color: AppColors.muted),
                 suffixIcon: _searchCtrl.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.cancel, size: 18),
@@ -182,7 +184,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: selected ? Colors.white : AppColors.subInk,
+                          color: selected ? AppColors.onInk : AppColors.subInk,
                         ),
                       ),
                     ),
@@ -205,7 +207,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                         '일치하는 노선이 없어요.\n권역을 [전체]로 바꾸거나 다른 역·동네 이름으로 검색해 보세요.'
                             .keepAll,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.muted,
                           height: 1.5,
                         ),
@@ -213,6 +215,8 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                     ),
                   )
                 : ListView.separated(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                     itemCount: _results.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -225,8 +229,9 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                       return InkWell(
                         borderRadius: BorderRadius.circular(18),
                         onTap: () {
-                          widget.onSelectOrigin(item);
+                          FocusManager.instance.primaryFocus?.unfocus();
                           Navigator.pop(context);
+                          widget.onSelectOrigin(item);
                         },
                         child: Container(
                           padding: const EdgeInsets.all(16),
@@ -254,7 +259,9 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: stop.region == '심야'
-                                          ? AppColors.ink
+                                          ? (AppColors.isDark
+                                              ? const Color(0xFF333E4F)
+                                              : AppColors.ink)
                                           : AppColors.primary,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
@@ -271,7 +278,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                                   Expanded(
                                     child: Text(
                                       '${stop.region} · ${stop.busType}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.subInk,
@@ -330,7 +337,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                               const SizedBox(height: 8),
                               Text(
                                 stop.stationName.keepAll,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.ink,
@@ -340,7 +347,7 @@ class _AllBusesBrowserSheetState extends State<AllBusesBrowserSheet> {
                               const SizedBox(height: 6),
                               Text(
                                 '첫차 ${stop.firstBus} ~ 막차 ${stop.lastBus} · 약 ${stop.intervalMin}분 간격 · ${widget.terminal.code} 약 $rideMin분 · ${PublicApiService.formatWon(stop.fare)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: AppColors.muted,
                                 ),

@@ -1,13 +1,20 @@
 /**
- * 인천국제공항공사 공공데이터 Open API + 운수사 공식 홈페이지 정류장별 시간표 파싱 -> Supabase 동기화 스크립트
+ * 인천국제공항공사 공공데이터 Open API + 운수사 공식 홈페이지 정류장별 시간표 + 수도권 전철·공항철도 시간표 -> Supabase 동기화 스크립트
  * 외부 패키지 설치 없이 Node.js 20+ 내장 fetch만으로 동작합니다.
  *
  * 필수 환경변수 (GitHub Actions Secrets):
  * - DATA_GO_KR_SERVICE_KEY    : 공공데이터포털 일반 인증키
  * - SUPABASE_URL              : 예) https://xxxx.supabase.co
  * - SUPABASE_SERVICE_ROLE_KEY : Supabase service_role secret key
- * - SYNC_MODE                 : 'all' | 'flights' | 'buses' | 'congestion'
+ * - SYNC_MODE                 : 'all' | 'daily' | 'flights' | 'buses' | 'congestion' | 'subway'
  */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const rawDataGoKey = (process.env.DATA_GO_KR_SERVICE_KEY || '').trim();
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/$/, '');
@@ -868,15 +875,159 @@ async function syncCongestion() {
   console.log(` -> 현재 운영 중인 출국장 ${rows.length}개 실시간 대기현황 Upsert 완료!`);
 }
 
+function parseTagoDepTimeToHm(rawDepTime) {
+  const s = String(rawDepTime ?? '').trim().padStart(6, '0');
+  if (!/^\d{4,6}$/.test(s)) return null;
+  let hh = parseInt(s.slice(0, 2), 10);
+  const mm = parseInt(s.slice(2, 4), 10);
+  if (hh === 24) hh = 0;
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+async function tryFetchTagoStationTimes(stationName, lineName, isExpress) {
+  try {
+    const kwUrl = buildDataGoUrl(
+      '/1613000/SubwayInfoService/getKwrdFndSubwaySttnList',
+      {
+        subwayStationName: stationName.replace(/역$/, ''),
+        numOfRows: 30,
+        pageNo: 1,
+        _type: 'json',
+      }
+    );
+    const kwJson = await fetchDataGoJson(kwUrl);
+    const candidates = extractItems(kwJson);
+    if (!candidates.length) return null;
+
+    const targetRouteToken = lineName.includes('공항') ? '공항' : '9호선';
+    const matched = candidates.find((c) =>
+      String(c.subwayRouteName || '').includes(targetRouteToken)
+    );
+    if (!matched || !matched.subwayStationId) return null;
+
+    const fetchDayTimes = async (dailyTypeCode) => {
+      const schUrl = buildDataGoUrl(
+        '/1613000/SubwayInfoService/getSubwaySttnAcctoSchdulList',
+        {
+          subwayStationId: matched.subwayStationId,
+          dailyTypeCode,
+          upDownTypeCode: 'D',
+          numOfRows: 300,
+          pageNo: 1,
+          _type: 'json',
+        }
+      );
+      const schJson = await fetchDataGoJson(schUrl);
+      const items = extractItems(schJson);
+      const rawHms = [];
+      for (const it of items) {
+        const endName = String(it.endSubwayStationNm || '');
+        if (lineName.includes('공항') && endName && !endName.includes('인천공항')) {
+          continue;
+        }
+        if (isExpress && lineName.includes('공항') && String(it.subwayRouteName || '').includes('일반')) {
+          continue;
+        }
+        const hm = parseTagoDepTimeToHm(it.depTime);
+        if (hm) rawHms.push(hm);
+      }
+      return normalizeHmList(rawHms).sort();
+    };
+
+    const [weekdayTimes, weekendTimes] = await Promise.all([
+      fetchDayTimes('01'),
+      fetchDayTimes('02'),
+    ]);
+
+    if (weekdayTimes.length < 8) return null;
+    return {
+      weekdayTimes,
+      weekendTimes: weekendTimes.length >= 6 ? weekendTimes : weekdayTimes,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function syncSubway() {
+  console.log('[4] 수도권 전철 · 공항철도(AREX) 주간 시간표 DB 동기화 시작...');
+  const assetPath = path.resolve(
+    __dirname,
+    '../../app/assets/data/metro_subway_network.json'
+  );
+  const rawJson = fs.readFileSync(assetPath, 'utf8');
+  const dataset = JSON.parse(rawJson);
+  const baseTimetables = Array.isArray(dataset.timetables)
+    ? dataset.timetables
+    : [];
+  const updatedDateStr = kstHyphenDate();
+
+  const rows = [];
+  let liveRefreshedCount = 0;
+
+  for (const t of baseTimetables) {
+    let weekdayTimes = Array.isArray(t.weekdayTimes) ? t.weekdayTimes : [];
+    let weekendTimes = Array.isArray(t.weekendTimes) ? t.weekendTimes : [];
+    let sourceLabel = 'official_baseline';
+
+    const liveTago = await tryFetchTagoStationTimes(
+      t.stationName,
+      t.lineName,
+      Boolean(t.isExpress)
+    );
+    if (liveTago) {
+      weekdayTimes = liveTago.weekdayTimes;
+      weekendTimes = liveTago.weekendTimes;
+      sourceLabel = 'data_go_kr_tago_live';
+      liveRefreshedCount++;
+    }
+
+    const firstTrain = weekdayTimes[0] || t.firstTrain || '05:20';
+    const lastTrain =
+      weekdayTimes[weekdayTimes.length - 1] || t.lastTrain || '23:40';
+
+    rows.push({
+      station_key: t.stationKey,
+      station_name: t.stationName,
+      line_name: t.lineName,
+      direction: t.direction || '인천공항2터미널행',
+      is_express: Boolean(t.isExpress),
+      ride_min_t1: Number(t.rideMinT1) || 50,
+      ride_min_t2: Number(t.rideMinT2) || 57,
+      fare_t1: Number(t.fareT1) || 4450,
+      fare_t2: Number(t.fareT2) || 5050,
+      first_train: firstTrain,
+      last_train: lastTrain,
+      weekday_times: weekdayTimes,
+      weekend_times: weekendTimes,
+      transfer_info: {
+        lineId: t.lineId || '',
+        source: sourceLabel,
+        updatedAt: updatedDateStr,
+      },
+      updated_at: new Date().toISOString(),
+    });
+  }
+
+  await supabaseUpsert('subway_timetables', rows, 'station_key');
+  console.log(
+    ` -> 지하철 · 공항철도 시간표 ${rows.length}개 역사 DB Upsert 완료! (실시간 API 갱신 ${liveRefreshedCount}건 / 기준일 ${updatedDateStr})`
+  );
+}
+
 async function main() {
-  if (syncMode === 'all' || syncMode === 'congestion') {
+  if (syncMode === 'all' || syncMode === 'daily' || syncMode === 'congestion') {
     await syncCongestion();
   }
-  if (syncMode === 'all' || syncMode === 'buses') {
+  if (syncMode === 'all' || syncMode === 'daily' || syncMode === 'buses') {
     await syncBuses();
   }
-  if (syncMode === 'all' || syncMode === 'flights') {
+  if (syncMode === 'all' || syncMode === 'daily' || syncMode === 'flights') {
     await syncFlights();
+  }
+  if (syncMode === 'all' || syncMode === 'subway' || syncMode === 'weekly') {
+    await syncSubway();
   }
 }
 

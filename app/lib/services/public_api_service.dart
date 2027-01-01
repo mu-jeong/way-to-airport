@@ -51,8 +51,14 @@ class PublicApiService {
 
   Future<List<TransportStop>> _loadBundledStops() async {
     if (_bundledStops != null) return _bundledStops!;
-    final jsonStr = await rootBundle.loadString(
+    final byteData = await rootBundle.load(
       'assets/data/incheon_transport.json',
+    );
+    final jsonStr = utf8.decode(
+      byteData.buffer.asUint8List(
+        byteData.offsetInBytes,
+        byteData.lengthInBytes,
+      ),
     );
     final data = jsonDecode(jsonStr) as Map<String, dynamic>;
     final stopsJson = data['stops'] as List<dynamic>? ?? [];

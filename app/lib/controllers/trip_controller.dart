@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/trip_models.dart';
 import '../services/checklist_template_service.dart';
 import '../services/local_storage_service.dart';
+import '../services/native_surface_service.dart';
 import '../services/notification_service.dart';
 import '../services/public_api_service.dart';
 import '../services/reverse_timeline_engine.dart';
+import '../services/subway_route_service.dart';
 import '../services/travel_document_service.dart';
 
 class TripController extends ChangeNotifier {
@@ -15,6 +17,7 @@ class TripController extends ChangeNotifier {
   final NotificationService _notifications = NotificationService.instance;
 
   bool isLoading = true;
+  ThemeMode themeMode = ThemeMode.system;
   TripPlan? activePlan;
   ReverseSchedule? schedule;
   List<GateCongestion> gateCongestions = [];
@@ -22,15 +25,57 @@ class TripController extends ChangeNotifier {
   DateTime now = DateTime.now();
 
   Timer? _clockTimer;
+  bool _expiringInProgress = false;
+
+  /// 항공편 출발(이륙) 시각이 현재 시각 이하이면 출국 여정이 종료된 것으로 판별합니다.
+  bool isPlanExpired(TripPlan plan, [DateTime? referenceTime]) {
+    final ref = referenceTime ?? DateTime.now();
+    return !plan.flight.departureDateTime.isAfter(ref);
+  }
+
+  /// 활성 여정의 종료 시각이 지났다면 즉시 여정 기록과 알림을 정리합니다.
+  Future<bool> checkAndExpireIfEnded([DateTime? referenceTime]) async {
+    final current = activePlan;
+    if (current == null) return false;
+    final ref = referenceTime ?? DateTime.now();
+    now = ref;
+    if (!isPlanExpired(current, ref)) return false;
+    if (_expiringInProgress) return true;
+
+    _expiringInProgress = true;
+    try {
+      await resetTrip();
+    } finally {
+      _expiringInProgress = false;
+    }
+    return true;
+  }
 
   Future<void> initialize() async {
     isLoading = true;
     notifyListeners();
 
+    NativeSurfaceService.instance.ensureInitialized();
     await _notifications.init();
+    await SubwayRouteService.instance.initialize(syncRemote: true);
+    themeMode = await _storage.loadThemeMode();
     final loadedPlan = await _storage.loadTripPlan();
+    now = DateTime.now();
 
-    if (loadedPlan != null) {
+    if (loadedPlan == null) {
+      await NativeSurfaceService.instance.clearSurfaces();
+    } else if (isPlanExpired(loadedPlan, now)) {
+      await TravelDocumentService.deleteLocalFileIfExists(
+        loadedPlan.boardingPassImagePath,
+      );
+      for (final doc in loadedPlan.entryDocuments) {
+        if (!doc.isLink) {
+          await TravelDocumentService.deleteLocalFileIfExists(doc.pathOrUrl);
+        }
+      }
+      await _storage.clearTripPlan();
+      await _notifications.cancelAll();
+    } else {
       // 기존 저장된 체크리스트에도 최신 외부 링크(유심사 eSIM, 입국신고서 등) 자동 보강
       final hydratedChecklist = ChecklistTemplateService.hydrateLinks(
         existing: loadedPlan.checklist,
@@ -78,6 +123,10 @@ class TripController extends ChangeNotifier {
     int tickCount = 0;
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       now = DateTime.now();
+      if (activePlan != null && isPlanExpired(activePlan!, now)) {
+        unawaited(checkAndExpireIfEnded(now));
+        return;
+      }
       tickCount++;
       // 1분마다 D-1(출발 24시간 전 이내) 진입 여부를 점검하여 상단바 실시간 브리핑 노출 상태 동기화
       if (tickCount % 60 == 0 && activePlan != null && schedule != null) {
@@ -107,6 +156,13 @@ class TripController extends ChangeNotifier {
   GateCongestion? get bestGate =>
       gateCongestions.where((g) => g.isBestChoice).firstOrNull;
 
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (themeMode == mode) return;
+    themeMode = mode;
+    await _storage.saveThemeMode(mode);
+    notifyListeners();
+  }
+
   Future<void> createOrReplacePlan({
     required FlightInfo flight,
     required OriginLocation origin,
@@ -119,6 +175,10 @@ class TripController extends ChangeNotifier {
     String? customBusBoardingHm,
     String? selectedBoardingStopName,
     int? customBusRideMinutes,
+    String? selectedSubwayStationName,
+    bool useArexExpress = false,
+    String? customSubwayBoardingHm,
+    int? customSubwayRideMinutes,
   }) async {
     final prev = activePlan;
     final checklist = prev != null
@@ -165,6 +225,10 @@ class TripController extends ChangeNotifier {
       customBusBoardingHm: customBusBoardingHm,
       selectedBoardingStopName: selectedBoardingStopName,
       customBusRideMinutes: customBusRideMinutes,
+      selectedSubwayStationName: selectedSubwayStationName,
+      useArexExpress: useArexExpress,
+      customSubwayBoardingHm: customSubwayBoardingHm,
+      customSubwayRideMinutes: customSubwayRideMinutes,
       boardingPassImagePath: prev?.boardingPassImagePath,
       entryDocuments: prev?.entryDocuments ?? const [],
     );
@@ -175,11 +239,17 @@ class TripController extends ChangeNotifier {
   }
 
   Future<void> resetTrip() async {
-    if (activePlan != null) {
+    final planToClear = activePlan;
+    activePlan = null;
+    schedule = null;
+    gateCongestions = [];
+    notifyListeners();
+
+    if (planToClear != null) {
       await TravelDocumentService.deleteLocalFileIfExists(
-        activePlan!.boardingPassImagePath,
+        planToClear.boardingPassImagePath,
       );
-      for (final doc in activePlan!.entryDocuments) {
+      for (final doc in planToClear.entryDocuments) {
         if (!doc.isLink) {
           await TravelDocumentService.deleteLocalFileIfExists(doc.pathOrUrl);
         }
@@ -187,10 +257,7 @@ class TripController extends ChangeNotifier {
     }
     await _storage.clearTripPlan();
     await _notifications.cancelAll();
-    activePlan = null;
-    schedule = null;
-    gateCongestions = [];
-    notifyListeners();
+    await NativeSurfaceService.instance.clearSurfaces();
   }
 
   /// 내 집 위치 또는 탑승 정류장 변경 (공식 정류장 시간표 기준점 업데이트)
@@ -233,7 +300,34 @@ class TripController extends ChangeNotifier {
     await _applyAndPersist(updated);
   }
 
-  /// 항공편 출발 시각·터미널 및 버스 탑승 시각·소요시간·도보시간 직접 수정
+  Future<void> confirmAndApplySubwaySchedule({
+    String? stationName,
+    bool? useArexExpress,
+    bool? useEarlySafeTrain,
+    String? customBoardingHm,
+    bool clearCustomBoarding = false,
+    int? customRideMinutes,
+    bool clearCustomRideMinutes = false,
+  }) async {
+    if (activePlan == null) return;
+    final stationChanged =
+        stationName != null &&
+        stationName.trim().isNotEmpty &&
+        stationName.trim() != activePlan!.selectedSubwayStationName;
+    final updated = activePlan!.copyWith(
+      transportMode: TransportMode.subway,
+      selectedSubwayStationName: stationName,
+      useArexExpress: useArexExpress ?? activePlan!.useArexExpress,
+      useEarlySafeBus: useEarlySafeTrain ?? activePlan!.useEarlySafeBus,
+      customSubwayBoardingHm: customBoardingHm,
+      clearCustomSubwayBoarding: clearCustomBoarding || stationChanged,
+      customSubwayRideMinutes: customRideMinutes,
+      clearCustomSubwayRideMinutes: clearCustomRideMinutes || stationChanged,
+    );
+    await _applyAndPersist(updated);
+  }
+
+  /// 항공편 출발 시각·터미널 및 버스/전철 탑승 시각·소요시간·도보시간 직접 수정
   Future<void> updateScheduleOverrides({
     required FlightInfo updatedFlight,
     required int arrivalBufferMinutes,
@@ -242,6 +336,10 @@ class TripController extends ChangeNotifier {
     bool clearCustomBusBoarding = false,
     int? customBusRideMinutes,
     bool clearCustomBusRideMinutes = false,
+    String? customSubwayBoardingHm,
+    bool clearCustomSubwayBoarding = false,
+    int? customSubwayRideMinutes,
+    bool clearCustomSubwayRideMinutes = false,
     bool? busTimeConfirmed,
   }) async {
     if (activePlan == null) return;
@@ -263,6 +361,10 @@ class TripController extends ChangeNotifier {
       clearCustomBusBoarding: clearCustomBusBoarding,
       customBusRideMinutes: customBusRideMinutes,
       clearCustomBusRideMinutes: clearCustomBusRideMinutes,
+      customSubwayBoardingHm: customSubwayBoardingHm,
+      clearCustomSubwayBoarding: clearCustomSubwayBoarding,
+      customSubwayRideMinutes: customSubwayRideMinutes,
+      clearCustomSubwayRideMinutes: clearCustomSubwayRideMinutes,
       busTimeConfirmed: busTimeConfirmed ?? activePlan!.busTimeConfirmed,
     );
     await _applyAndPersist(updated);
@@ -273,17 +375,32 @@ class TripController extends ChangeNotifier {
 
   Future<void> setUseEarlySafeBus(bool useEarly) async {
     if (activePlan == null) return;
+    final isBus = activePlan!.transportMode == TransportMode.bus;
     final updated = activePlan!.copyWith(
-      transportMode: TransportMode.bus,
       useEarlySafeBus: useEarly,
-      clearCustomBusBoarding: true,
+      clearCustomBusBoarding: isBus,
+      clearCustomSubwayBoarding: !isBus,
     );
     await _applyAndPersist(updated);
   }
 
   Future<void> setTransportMode(TransportMode mode) async {
     if (activePlan == null) return;
-    final updated = activePlan!.copyWith(transportMode: mode);
+    String? resolvedSubwayStation = activePlan!.selectedSubwayStationName;
+    if (mode == TransportMode.subway &&
+        (resolvedSubwayStation == null ||
+            resolvedSubwayStation.trim().isEmpty)) {
+      final fromStopCandidate = activePlan!.selectedBoardingStopName;
+      final matched = fromStopCandidate != null
+          ? SubwayRouteService.instance.findStation(fromStopCandidate)
+          : null;
+      resolvedSubwayStation =
+          matched?.displayName ?? activePlan!.origin.matchedStop.subwayStation;
+    }
+    final updated = activePlan!.copyWith(
+      transportMode: mode,
+      selectedSubwayStationName: resolvedSubwayStation,
+    );
     await _applyAndPersist(updated);
   }
 
@@ -332,6 +449,7 @@ class TripController extends ChangeNotifier {
 
     activePlan = activePlan!.copyWith(checklist: updatedList);
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -352,6 +470,7 @@ class TripController extends ChangeNotifier {
     final updatedList = [newItem, ...activePlan!.checklist];
     activePlan = activePlan!.copyWith(checklist: updatedList);
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -369,6 +488,7 @@ class TripController extends ChangeNotifier {
     }).toList();
     activePlan = activePlan!.copyWith(checklist: updatedList);
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -379,6 +499,7 @@ class TripController extends ChangeNotifier {
         .toList();
     activePlan = activePlan!.copyWith(checklist: updatedList);
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -393,6 +514,7 @@ class TripController extends ChangeNotifier {
     }
     activePlan = activePlan!.copyWith(boardingPassImagePath: savedLocalPath);
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -403,6 +525,7 @@ class TripController extends ChangeNotifier {
     );
     activePlan = activePlan!.copyWith(clearBoardingPassImage: true);
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -422,6 +545,7 @@ class TripController extends ChangeNotifier {
       entryDocuments: [...activePlan!.entryDocuments, doc],
     );
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -445,6 +569,7 @@ class TripController extends ChangeNotifier {
       entryDocuments: [...activePlan!.entryDocuments, doc],
     );
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
   }
 
@@ -462,7 +587,16 @@ class TripController extends ChangeNotifier {
           .toList(),
     );
     await _storage.saveTripPlan(activePlan!);
+    await _syncNativeSurfacesOnly();
     notifyListeners();
+  }
+
+  Future<void> _syncNativeSurfacesOnly() async {
+    await NativeSurfaceService.instance.syncSurfaces(
+      plan: activePlan,
+      schedule: schedule,
+      gates: gateCongestions,
+    );
   }
 
   Future<void> refreshCongestion({bool notifyIfSevere = true}) async {

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/trip_models.dart';
+import 'native_surface_service.dart';
 
 class NotificationService {
   static final NotificationService instance = NotificationService._();
@@ -160,6 +161,17 @@ class NotificationService {
     await init();
     if (kIsWeb) return;
 
+    // Android는 NativeSurfaceService를 통해 Android 16 ProgressStyle 실시간 진행 알림(출발 6시간 전~이륙)
+    // 및 D-1 상단바 브리핑 + [탑승권·QR 열기] 액션 버튼과 Glance 4x2 홈 위젯을 일괄 동기화합니다.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await NativeSurfaceService.instance.syncSurfaces(
+        plan: plan,
+        schedule: schedule,
+        gates: gates,
+      );
+      return;
+    }
+
     final now = DateTime.now();
     final untilFlight = schedule.flightDeparture.difference(now);
     final withinDayBeforeWindow =
@@ -283,5 +295,6 @@ class NotificationService {
     try {
       await _plugin.cancelAll();
     } catch (_) {}
+    await NativeSurfaceService.instance.clearSurfaces();
   }
 }

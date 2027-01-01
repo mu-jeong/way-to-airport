@@ -3,9 +3,11 @@ import 'package:intl/intl.dart';
 import '../controllers/trip_controller.dart';
 import '../models/trip_models.dart';
 import '../services/airline_checkin_service.dart';
+import '../services/subway_route_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 import 'bus_timetable_sheet.dart';
+import 'subway_timetable_sheet.dart';
 
 /// 항공편 출발 시각·터미널 및 공항버스 탑승 시각·소요시간·도보시간 직접 수정 시트
 class ScheduleTimeEditSheet extends StatefulWidget {
@@ -42,8 +44,14 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
   late int _bufferMinutes;
   late int _walkMinutes;
   late int _busRideMinutes;
+  late int _subwayRideMinutes;
   String? _customBusHm;
+  String? _customSubwayHm;
   String? _selectedStopName;
+  String? _selectedSubwayStationName;
+
+  bool get _isBusMode =>
+      widget.controller.activePlan?.transportMode == TransportMode.bus;
 
   @override
   void initState() {
@@ -58,8 +66,19 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
     _busRideMinutes =
         plan.customBusRideMinutes ??
         plan.origin.matchedStop.busRideMinutesFor(_terminal);
+    final subEst = SubwayRouteService.instance.estimateRoute(
+      departureStation: plan.effectiveSubwayStation,
+      terminal: _terminal,
+      useArexExpress: plan.useArexExpress,
+    );
+    _subwayRideMinutes =
+        plan.customSubwayRideMinutes ??
+        subEst?.totalMinutes ??
+        plan.origin.matchedStop.subwayRideMinutesFor(_terminal);
     _customBusHm = plan.customBusBoardingHm;
+    _customSubwayHm = plan.customSubwayBoardingHm;
     _selectedStopName = plan.selectedBoardingStopName;
+    _selectedSubwayStationName = plan.effectiveSubwayStation;
   }
 
   TimeOfDay _parseHm(String hm) {
@@ -103,6 +122,33 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
       _flightTime.hour,
       _flightTime.minute,
     );
+    if (!_isBusMode) {
+      SubwayTimetableSheet.show(
+        context,
+        initialStationName:
+            _selectedSubwayStationName ?? plan.effectiveSubwayStation,
+        terminal: _terminal,
+        initialUseArexExpress: plan.useArexExpress,
+        flightDeparture: draftDep,
+        arrivalBufferMinutes: _bufferMinutes,
+        activeBoardingHm: _customSubwayHm,
+        onApplySelection: (stationName, useExpress, hmTime) {
+          final est = SubwayRouteService.instance.estimateRoute(
+            departureStation: stationName,
+            terminal: _terminal,
+            useArexExpress: useExpress,
+          );
+          setState(() {
+            _selectedSubwayStationName = stationName;
+            _customSubwayHm = hmTime;
+            if (est != null) {
+              _subwayRideMinutes = est.totalMinutes;
+            }
+          });
+        },
+      );
+      return;
+    }
     BusTimetableSheet.show(
       context,
       stop: plan.origin.matchedStop,
@@ -130,6 +176,16 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
   Future<void> _saveChanges() async {
     final plan = widget.controller.activePlan!;
     final defaultRide = plan.origin.matchedStop.busRideMinutesFor(_terminal);
+    final defaultSubRide =
+        SubwayRouteService.instance
+            .estimateRoute(
+              departureStation:
+                  _selectedSubwayStationName ?? plan.effectiveSubwayStation,
+              terminal: _terminal,
+              useArexExpress: plan.useArexExpress,
+            )
+            ?.totalMinutes ??
+        plan.origin.matchedStop.subwayRideMinutesFor(_terminal);
     final newDep = DateTime(
       _flightDate.year,
       _flightDate.month,
@@ -145,6 +201,14 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
       );
     }
 
+    if (!_isBusMode &&
+        _selectedSubwayStationName != null &&
+        _selectedSubwayStationName != plan.selectedSubwayStationName) {
+      await widget.controller.confirmAndApplySubwaySchedule(
+        stationName: _selectedSubwayStationName,
+      );
+    }
+
     await widget.controller.updateScheduleOverrides(
       updatedFlight: plan.flight.copyWith(
         departureDateTime: newDep,
@@ -157,6 +221,11 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
       customBusRideMinutes:
           _busRideMinutes != defaultRide ? _busRideMinutes : null,
       clearCustomBusRideMinutes: _busRideMinutes == defaultRide,
+      customSubwayBoardingHm: _customSubwayHm,
+      clearCustomSubwayBoarding: _customSubwayHm == null,
+      customSubwayRideMinutes:
+          _subwayRideMinutes != defaultSubRide ? _subwayRideMinutes : null,
+      clearCustomSubwayRideMinutes: _subwayRideMinutes == defaultSubRide,
       busTimeConfirmed: _customBusHm != null ? true : plan.busTimeConfirmed,
     );
 
@@ -172,6 +241,22 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
   }
 
   Future<void> _pickCustomBusTime() async {
+    if (!_isBusMode) {
+      final fallbackSubHm = DateFormat('HH:mm').format(
+        widget.controller.schedule!.subwayBoarding,
+      );
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: _parseHm(_customSubwayHm ?? fallbackSubHm),
+        helpText: '전철 · 공항철도 탑승 시각 직접 지정',
+      );
+      if (picked != null) {
+        final hh = picked.hour.toString().padLeft(2, '0');
+        final mm = picked.minute.toString().padLeft(2, '0');
+        setState(() => _customSubwayHm = '$hh:$mm');
+      }
+      return;
+    }
     final fallbackHm = DateFormat('HH:mm').format(
       widget.controller.schedule!.recommendedBusBoarding,
     );
@@ -189,6 +274,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final plan = widget.controller.activePlan!;
     final stop = plan.origin.matchedStop;
     final airlineInfo = AirlineCheckinService.resolve(plan.flight);
@@ -221,8 +307,8 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    '항공편 · 버스 시각 직접 수정',
+                  Text(
+                    _isBusMode ? '항공편 · 버스 시각 직접 수정' : '항공편 · 전철 시각 직접 수정',
                     style: TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
@@ -233,7 +319,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, color: AppColors.subInk),
+                    icon: Icon(Icons.close, color: AppColors.subInk),
                   ),
                 ],
               ),
@@ -252,7 +338,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                     Text(
                       '항공기 출발 시각과 공항버스 배차는 항공사·운수사 사정에 따라 수시로 변경될 수 있습니다. 공식 홈페이지에서 최신 시각을 확인한 뒤 달라진 부분이 있다면 아래에서 바로 수정해 주세요.'
                           .keepAll,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.subInk,
                         height: 1.45,
@@ -278,22 +364,24 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: AppColors.surfaceElevated,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: AppColors.line),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.schedule_rounded,
                                   size: 13,
                                   color: AppColors.primary,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '${stop.busNo}번 공식 시간표에서 선택',
-                                  style: const TextStyle(
+                                  _isBusMode
+                                      ? '${stop.busNo}번 공식 시간표에서 선택'
+                                      : '${_selectedSubwayStationName ?? plan.effectiveSubwayStation} 시간표 · 경로 보기',
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.ink,
@@ -313,7 +401,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
               // 1. 항공편 시각 및 터미널 수정
               Text(
                 '1. 항공편 출발 시각 · 터미널 (${plan.flight.flightId})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
@@ -367,10 +455,12 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
               ),
               const SizedBox(height: 18),
 
-              // 2. 공항버스 탑승 시각 및 소요시간 수정
+              // 2. 공항버스 또는 전철 탑승 시각 및 소요시간 수정
               Text(
-                '2. ${stop.busNo}번 공항버스 탑승 시각 · 소요시간',
-                style: const TextStyle(
+                _isBusMode
+                    ? '2. ${stop.busNo}번 공항버스 탑승 시각 · 소요시간'
+                    : '2. ${_selectedSubwayStationName ?? plan.effectiveSubwayStation} 전철 탑승 시각 · 소요시간',
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
@@ -392,8 +482,8 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            '공항버스 탑승 시각',
+                          Text(
+                            _isBusMode ? '공항버스 탑승 시각' : '지하철 · 공항철도 탑승 시각',
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.muted,
@@ -401,27 +491,40 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                             ),
                           ),
                           const SizedBox(height: 3),
-                          Text(
-                            _customBusHm != null
-                                ? '$_customBusHm (직접 지정)'
-                                : '권장 역산 시각 자동 적용',
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: _customBusHm != null
-                                  ? AppColors.primaryDark
-                                  : AppColors.ink,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                          Builder(
+                            builder: (_) {
+                              final activeCustom = _isBusMode
+                                  ? _customBusHm
+                                  : _customSubwayHm;
+                              return Text(
+                                activeCustom != null
+                                    ? '$activeCustom (직접 지정)'
+                                    : '권장 역산 시각 자동 적용',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: activeCustom != null
+                                      ? AppColors.primaryDark
+                                      : AppColors.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
                     ),
-                    if (_customBusHm != null)
+                    if ((_isBusMode ? _customBusHm : _customSubwayHm) != null)
                       TextButton(
-                        onPressed: () => setState(() => _customBusHm = null),
+                        onPressed: () => setState(() {
+                          if (_isBusMode) {
+                            _customBusHm = null;
+                          } else {
+                            _customSubwayHm = null;
+                          }
+                        }),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.subInk,
                           visualDensity: VisualDensity.compact,
@@ -454,28 +557,41 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
               const SizedBox(height: 10),
 
               _stepperRow(
-                title: '버스 예상 소요시간',
-                valueText: '$_busRideMinutes분',
+                title: _isBusMode ? '버스 예상 소요시간' : '전철 총 소요시간 (환승 포함)',
+                valueText:
+                    '${_isBusMode ? _busRideMinutes : _subwayRideMinutes}분',
                 onMinus: () {
-                  if (_busRideMinutes > 20) {
-                    setState(() => _busRideMinutes -= 5);
+                  if (_isBusMode) {
+                    if (_busRideMinutes > 20) {
+                      setState(() => _busRideMinutes -= 5);
+                    }
+                  } else {
+                    if (_subwayRideMinutes > 10) {
+                      setState(() => _subwayRideMinutes -= 5);
+                    }
                   }
                 },
                 onPlus: () {
-                  if (_busRideMinutes < 240) {
-                    setState(() => _busRideMinutes += 5);
+                  if (_isBusMode) {
+                    if (_busRideMinutes < 240) {
+                      setState(() => _busRideMinutes += 5);
+                    }
+                  } else {
+                    if (_subwayRideMinutes < 240) {
+                      setState(() => _subwayRideMinutes += 5);
+                    }
                   }
                 },
               ),
               const SizedBox(height: 8),
               _stepperRow(
-                title: '정류장까지 도보 시간',
+                title: _isBusMode ? '정류장까지 도보 시간' : '역까지 도보 시간',
                 valueText: '$_walkMinutes분',
                 onMinus: () {
-                  if (_walkMinutes > 2) setState(() => _walkMinutes--);
+                  if (_walkMinutes > 1) setState(() => _walkMinutes--);
                 },
                 onPlus: () {
-                  if (_walkMinutes < 45) setState(() => _walkMinutes++);
+                  if (_walkMinutes < 60) setState(() => _walkMinutes++);
                 },
               ),
               const SizedBox(height: 8),
@@ -534,7 +650,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceElevated,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.line),
         ),
@@ -543,14 +659,14 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink,
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(
+            Icon(
               Icons.open_in_new_rounded,
               size: 12,
               color: AppColors.primary,
@@ -580,7 +696,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
                 color: AppColors.muted,
@@ -594,14 +710,14 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                   value,
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: AppColors.ink,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.edit_rounded,
                   size: 14,
                   color: AppColors.primary,
@@ -662,7 +778,7 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
               color: AppColors.ink,
@@ -678,11 +794,11 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                     color: AppColors.ink,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -701,8 +817,8 @@ class _ScheduleTimeEditSheetState extends State<ScheduleTimeEditSheet> {
       child: Container(
         width: 30,
         height: 30,
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
           shape: BoxShape.circle,
         ),
         child: Icon(icon, size: 16, color: AppColors.ink),

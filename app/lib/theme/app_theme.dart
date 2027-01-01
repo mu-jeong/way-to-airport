@@ -1,29 +1,66 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// 한국형 모던 모바일 디자인 토큰 (정갈한 여백 · 명확한 위계 · 어절 단위 한글 줄바꿈)
+/// 한국형 모던 모바일 디자인 토큰 (라이트 · 다크 모드 완벽 대응)
 class AppColors {
-  static const Color canvas = Color(0xFFF3F5F8);
-  static const Color surface = Colors.white;
-  static const Color surfaceSubtle = Color(0xFFF7F8FA);
+  static bool _isDark = false;
 
-  static const Color primary = Color(0xFF3182F6);
-  static const Color primaryDark = Color(0xFF1B64DA);
-  static const Color primarySoft = Color(0xFFE8F3FF);
+  static bool get isDark => _isDark;
 
-  static const Color ink = Color(0xFF191F28);
-  static const Color subInk = Color(0xFF4E5968);
-  static const Color muted = Color(0xFF8B95A1);
-  static const Color line = Color(0xFFE5E8EB);
-  static const Color lineLight = Color(0xFFF2F4F6);
+  static void setDark(bool value) {
+    _isDark = value;
+  }
 
-  static const Color green = Color(0xFF00A889);
-  static const Color greenSoft = Color(0xFFE6F8F4);
+  /// 현재 BuildContext의 Theme brightness와 동기화하며 테마 변경 시 자동 리빌드를 구독합니다.
+  static bool sync(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    _isDark = dark;
+    return dark;
+  }
 
-  static const Color red = Color(0xFFF04452);
-  static const Color redSoft = Color(0xFFFFEEF0);
+  static Color get canvas =>
+      _isDark ? const Color(0xFF101318) : const Color(0xFFF3F5F8);
+  static Color get surface =>
+      _isDark ? const Color(0xFF1A1F27) : Colors.white;
+  static Color get surfaceSubtle =>
+      _isDark ? const Color(0xFF242B35) : const Color(0xFFF7F8FA);
+  static Color get surfaceElevated =>
+      _isDark ? const Color(0xFF2C3440) : Colors.white;
 
-  static const Color amber = Color(0xFFD97706);
-  static const Color amberSoft = Color(0xFFFFF8EB);
+  static Color get primary =>
+      _isDark ? const Color(0xFF4593FC) : const Color(0xFF3182F6);
+  static Color get primaryDark =>
+      _isDark ? const Color(0xFF78B3FF) : const Color(0xFF1B64DA);
+  static Color get primarySoft =>
+      _isDark ? const Color(0xFF1B2B44) : const Color(0xFFE8F3FF);
+
+  static Color get ink =>
+      _isDark ? const Color(0xFFF2F4F8) : const Color(0xFF191F28);
+  static Color get onInk =>
+      _isDark ? const Color(0xFF101318) : Colors.white;
+  static Color get subInk =>
+      _isDark ? const Color(0xFFB0B8C1) : const Color(0xFF4E5968);
+  static Color get muted =>
+      _isDark ? const Color(0xFF7A8594) : const Color(0xFF8B95A1);
+  static Color get line =>
+      _isDark ? const Color(0xFF2F3744) : const Color(0xFFE5E8EB);
+  static Color get lineLight =>
+      _isDark ? const Color(0xFF242B35) : const Color(0xFFF2F4F6);
+
+  static Color get green =>
+      _isDark ? const Color(0xFF15C4A3) : const Color(0xFF00A889);
+  static Color get greenSoft =>
+      _isDark ? const Color(0xFF132E2B) : const Color(0xFFE6F8F4);
+
+  static Color get red =>
+      _isDark ? const Color(0xFFFF616D) : const Color(0xFFF04452);
+  static Color get redSoft =>
+      _isDark ? const Color(0xFF351B21) : const Color(0xFFFFEEF0);
+
+  static Color get amber =>
+      _isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
+  static Color get amberSoft =>
+      _isDark ? const Color(0xFF332715) : const Color(0xFFFFF8EB);
 }
 
 extension KoreanWordBreak on String {
@@ -38,37 +75,90 @@ extension KoreanWordBreak on String {
 }
 
 class AppTheme {
-  static ThemeData light() {
+  static ThemeData light() => _build(Brightness.light);
+
+  static ThemeData dark() => _build(Brightness.dark);
+
+  static ThemeData _build(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final canvas = isDark ? const Color(0xFF101318) : const Color(0xFFF3F5F8);
+    final surface = isDark ? const Color(0xFF1A1F27) : Colors.white;
+    final primary = isDark ? const Color(0xFF4593FC) : const Color(0xFF3182F6);
+    final ink = isDark ? const Color(0xFFF2F4F8) : const Color(0xFF191F28);
+    final subInk = isDark ? const Color(0xFFB0B8C1) : const Color(0xFF4E5968);
+    final muted = isDark ? const Color(0xFF7A8594) : const Color(0xFF8B95A1);
+    final lineLight =
+        isDark ? const Color(0xFF242B35) : const Color(0xFFF2F4F6);
+
+    final baseScheme = ColorScheme.fromSeed(
+      seedColor: primary,
+      primary: primary,
+      surface: surface,
+      onSurface: ink,
+      brightness: brightness,
+    );
+
     return ThemeData(
       useMaterial3: true,
-      scaffoldBackgroundColor: AppColors.canvas,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primary,
-        primary: AppColors.primary,
-        surface: AppColors.surface,
-        brightness: Brightness.light,
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.surface,
+      brightness: brightness,
+      scaffoldBackgroundColor: canvas,
+      colorScheme: baseScheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0.5,
         centerTitle: false,
+        systemOverlayStyle:
+            isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         titleTextStyle: TextStyle(
-          color: AppColors.ink,
+          color: ink,
           fontSize: 19,
           fontWeight: FontWeight.w800,
           letterSpacing: -0.4,
         ),
-        iconTheme: IconThemeData(color: AppColors.ink),
+        iconTheme: IconThemeData(color: ink),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.lineLight,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor:
+            isDark ? const Color(0xFF1B2B44) : const Color(0xFFE8F3FF),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? primary : muted,
+          );
+        }),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          color: ink,
+          fontSize: 17.5,
+          fontWeight: FontWeight.w800,
+        ),
+        contentTextStyle: TextStyle(
+          color: subInk,
+          fontSize: 13.5,
+          height: 1.45,
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: lineLight,
         thickness: 1,
         space: 1,
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: const Color(0xFF191F28),
+        backgroundColor:
+            isDark ? const Color(0xFF2C3440) : const Color(0xFF191F28),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         contentTextStyle: const TextStyle(
@@ -85,7 +175,7 @@ class AppTheme {
 class CleanCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color;
+  final Color? color;
   final Border? border;
   final VoidCallback? onTap;
 
@@ -93,18 +183,19 @@ class CleanCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(20),
-    this.color = AppColors.surface,
+    this.color,
     this.border,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final box = Container(
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: color,
+        color: color ?? AppColors.surface,
         borderRadius: BorderRadius.circular(22),
         border: border,
       ),
@@ -126,22 +217,23 @@ class CleanCard extends StatelessWidget {
 /// 정갈한 소프트 배지
 class SoftBadge extends StatelessWidget {
   final String text;
-  final Color backgroundColor;
-  final Color textColor;
+  final Color? backgroundColor;
+  final Color? textColor;
 
   const SoftBadge({
     super.key,
     required this.text,
-    this.backgroundColor = AppColors.primarySoft,
-    this.textColor = AppColors.primaryDark,
+    this.backgroundColor,
+    this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: backgroundColor ?? AppColors.primarySoft,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -149,7 +241,7 @@ class SoftBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
-          color: textColor,
+          color: textColor ?? AppColors.primaryDark,
           letterSpacing: -0.2,
         ),
       ),

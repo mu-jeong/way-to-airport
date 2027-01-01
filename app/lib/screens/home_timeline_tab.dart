@@ -7,19 +7,72 @@ import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 import '../widgets/bus_timetable_sheet.dart';
 import '../widgets/schedule_time_edit_sheet.dart';
+import '../widgets/subway_timetable_sheet.dart';
 import '../widgets/visual_journey_timeline_card.dart';
 
-class HomeTimelineTab extends StatelessWidget {
+class HomeTimelineTab extends StatefulWidget {
   final TripController controller;
+  final int vaultFocusToken;
   final VoidCallback onNavigateToChecklist;
   final VoidCallback onNavigateToTransport;
 
   const HomeTimelineTab({
     super.key,
     required this.controller,
+    this.vaultFocusToken = 0,
     required this.onNavigateToChecklist,
     required this.onNavigateToTransport,
   });
+
+  @override
+  State<HomeTimelineTab> createState() => _HomeTimelineTabState();
+}
+
+class _HomeTimelineTabState extends State<HomeTimelineTab> {
+  final GlobalKey _vaultCardKey = GlobalKey();
+  bool _highlightVault = false;
+
+  TripController get controller => widget.controller;
+  VoidCallback get onNavigateToChecklist => widget.onNavigateToChecklist;
+  VoidCallback get onNavigateToTransport => widget.onNavigateToTransport;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.vaultFocusToken > 0) {
+      _scheduleScrollToVault();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeTimelineTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.vaultFocusToken != oldWidget.vaultFocusToken &&
+        widget.vaultFocusToken > 0) {
+      _scheduleScrollToVault();
+    }
+  }
+
+  void _scheduleScrollToVault() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final vaultCtx = _vaultCardKey.currentContext;
+      if (vaultCtx != null) {
+        Scrollable.ensureVisible(
+          vaultCtx,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          alignment: 0.04,
+        );
+      }
+      setState(() => _highlightVault = true);
+      Future<void>.delayed(const Duration(milliseconds: 1800), () {
+        if (mounted) {
+          setState(() => _highlightVault = false);
+        }
+      });
+    });
+  }
 
   bool _isPreviousCalendarDay(DateTime dt, DateTime flightDep) {
     final a = DateTime(dt.year, dt.month, dt.day);
@@ -47,6 +100,7 @@ class HomeTimelineTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final plan = controller.activePlan!;
     final schedule = controller.schedule!;
     final stop = plan.origin.matchedStop;
@@ -59,6 +113,7 @@ class HomeTimelineTab extends StatelessWidget {
     final undoneChecklistCount = totalChecklistCount - doneChecklistCount;
 
     return ListView(
+      cacheExtent: 1500,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
         _buildCongestionStatusCard(context, plan, schedule),
@@ -83,7 +138,17 @@ class HomeTimelineTab extends StatelessWidget {
         const SizedBox(height: 14),
 
         // 숨기지 않고 홈에서 1탭으로 여는 모바일 탑승권 · 입국신고서 오프라인 보관함
-        TravelDocumentsVaultCard(controller: controller),
+        AnimatedContainer(
+          key: _vaultCardKey,
+          duration: const Duration(milliseconds: 280),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            border: _highlightVault
+                ? Border.all(color: AppColors.primary, width: 2.2)
+                : null,
+          ),
+          child: TravelDocumentsVaultCard(controller: controller),
+        ),
         const SizedBox(height: 14),
 
         if (isBus && schedule.isOutsideBusHours)
@@ -95,7 +160,7 @@ class HomeTimelineTab extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.info_outline_rounded,
                     color: AppColors.amber,
                     size: 20,
@@ -105,7 +170,39 @@ class HomeTimelineTab extends StatelessWidget {
                     child: Text(
                       '탑승 예정 시각이 ${stop.busNo}번 운행 시간(${stop.firstBus}~${stop.lastBus}) 밖이에요. 교통 탭에서 심야 공항버스(N6000~N6703)나 다른 이동 수단을 확인해 주세요.'
                           .keepAll,
-                      style: const TextStyle(
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.amber,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+        if (!isBus && schedule.isOutsideSubwayHours)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: CleanCard(
+              color: AppColors.amberSoft,
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    color: AppColors.amber,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      '탑승 예정 시각이 ${schedule.effectiveSubwayStationName} 전철 첫차~막차 운행 시간 밖이에요. 교통 탭에서 심야 공항버스나 택시 이동을 함께 확인해 주세요.'
+                          .keepAll,
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: AppColors.amber,
@@ -127,7 +224,7 @@ class HomeTimelineTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     '세부 시간표 · 알림',
                     style: TextStyle(
                       fontSize: 17,
@@ -190,8 +287,8 @@ class HomeTimelineTab extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 1),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
                       child: Icon(
                         Icons.info_outline_rounded,
                         size: 15,
@@ -204,9 +301,9 @@ class HomeTimelineTab extends StatelessWidget {
                         isBus
                             ? '운수사 공식 시간표(${stop.formattedUpdatedAt} 기준)를 기본 반영하며, 항공사·운수사 사정 및 도로 상황에 따라 실제 시각과 다를 수 있습니다. 필요 시 [시각 수정]에서 바로 조정해 주세요.'
                                 .keepAll
-                            : '항공기 출발 시각은 항공사 사정에 따라 변경될 수 있으니 공식 안내 확인 후 변동 시 [시각 수정]에서 조정해 주세요.'
+                            : '수도권 전철 역간 주행시간과 역별 차등 환승·배차 대기시간, 주간 DB 시간표를 반영했어요. 급행 배차나 열차 지연 시 [시각 수정]에서 바로 조정할 수 있습니다.'
                                 .keepAll,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           color: AppColors.subInk,
                           height: 1.42,
@@ -241,8 +338,9 @@ class HomeTimelineTab extends StatelessWidget {
                     )
                     ? '집에서 출발 (이륙 전날 밤 · ${schedule.leaveHomeTime.month}/${schedule.leaveHomeTime.day})'
                     : '집에서 출발',
-                subtitle:
-                    '출발 정거장까지 도보 ${plan.origin.walkMinutes}분과 대기 여유 5분을 반영했어요',
+                subtitle: isBus
+                    ? '출발 정거장까지 도보 ${plan.origin.walkMinutes}분과 대기 여유 5분을 반영했어요'
+                    : '${schedule.effectiveSubwayStationName}까지 도보 ${plan.origin.walkMinutes}분과 승강장 여유 5분을 반영했어요',
                 alertKey: 'leave15m',
                 alertLabel: '15분 전',
                 alertOn: plan.alertToggles['leave15m'] ?? true,
@@ -256,57 +354,75 @@ class HomeTimelineTab extends StatelessWidget {
                 ),
                 title: isBus
                     ? '${stop.busNo}번 공항버스 탑승${schedule.isCustomBusTimeActive ? ' (직접 선택)' : (schedule.isOfficialTimetableApplied ? ' (공식 시간표)' : '')}'
-                    : '${stop.subwayStation} 지하철 탑승',
+                    : '${schedule.effectiveSubwayStationName} 지하철 · 공항철도 탑승${schedule.isCustomSubwayTimeActive ? ' (직접 선택)' : (schedule.isSubwayTimetableApplied ? ' (시간표 반영)' : '')}',
                 subtitle: isBus
                     ? '${plan.selectedBoardingStopName ?? schedule.matchedOfficialStopName ?? stop.stationName} · 약 ${schedule.effectiveBusRideMinutes}분 소요 (실제 교통 상황에 따라 상이)'
-                    : '${stop.subwayRoute} · 약 ${stop.subwayRideMinutesFor(plan.flight.terminal)}분 소요',
+                    : '${schedule.effectiveSubwayRouteSummary} · 총 약 ${schedule.effectiveSubwayRideMinutes}분 (${schedule.effectiveSubwayBreakdownSummary})',
                 alertKey: 'board1h',
                 alertLabel: '1시간 전',
                 alertOn: plan.alertToggles['board1h'] ?? true,
-                extraAction: isBus
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 7),
-                        child: Wrap(
-                          spacing: 12,
-                          runSpacing: 6,
+                extraAction: Padding(
+                  padding: const EdgeInsets.only(top: 7),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          if (isBus) {
+                            BusTimetableSheet.show(
+                              context,
+                              stop: stop,
+                              terminal: plan.flight.terminal,
+                              controller: controller,
+                            );
+                          } else {
+                            SubwayTimetableSheet.show(
+                              context,
+                              initialStationName:
+                                  schedule.effectiveSubwayStationName,
+                              terminal: plan.flight.terminal,
+                              initialUseArexExpress: plan.useArexExpress,
+                              controller: controller,
+                              activeBoardingHm: hm.format(
+                                schedule.activeBoardingTime,
+                              ),
+                            );
+                          }
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            GestureDetector(
-                              onTap: () => BusTimetableSheet.show(
-                                context,
-                                stop: stop,
-                                terminal: plan.flight.terminal,
-                                controller: controller,
+                            Icon(
+                              isBus
+                                  ? Icons.schedule_rounded
+                                  : Icons.train_rounded,
+                              size: 14,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              isBus
+                                  ? '공식 시간표 · 정류장 변경'
+                                  : '전철 경로 · 시간표 · 출발역 변경',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
                               ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.schedule_rounded,
-                                    size: 14,
-                                    color: AppColors.primary,
-                                  ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    '공식 시간표 · 정류장 변경',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                  SizedBox(width: 2),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 15,
-                                    color: AppColors.primary,
-                                  ),
-                                ],
-                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 15,
+                              color: AppColors.primary,
                             ),
                           ],
                         ),
-                      )
-                    : null,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               _timelineStep(
                 time: _formatTimeColumn(
@@ -342,7 +458,7 @@ class HomeTimelineTab extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       '여행 전날부터 상단바 시간 단위 브리핑',
                       style: TextStyle(
                         fontSize: 14.5,
@@ -354,7 +470,7 @@ class HomeTimelineTab extends StatelessWidget {
                     Text(
                       '며칠 남았을 때는 상태바를 비워두고 필요한 시점에만 푸시로 알려드리며, 출발 24시간 전부터 상단바 진행 안내가 켜집니다.'
                           .keepAll,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: AppColors.muted,
                         height: 1.4,
@@ -391,7 +507,7 @@ class HomeTimelineTab extends StatelessWidget {
                           undoneChecklistCount == 0
                               ? '출국 준비 체크리스트를 모두 완료했어요'
                               : '출국 준비 체크리스트 · $undoneChecklistCount개 남음',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
                             color: AppColors.ink,
@@ -400,16 +516,16 @@ class HomeTimelineTab extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           '${plan.countryTag} · ${plan.companionTag} 맞춤 준비물 ($doneChecklistCount / $totalChecklistCount 완료)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             color: AppColors.subInk,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
                     color: AppColors.subInk,
                   ),
@@ -454,7 +570,7 @@ class HomeTimelineTab extends StatelessWidget {
             Container(
               width: 8,
               height: 8,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: AppColors.red,
                 shape: BoxShape.circle,
               ),
@@ -466,7 +582,7 @@ class HomeTimelineTab extends StatelessWidget {
                 children: [
                   Text(
                     '인천공항 ${plan.flight.terminal.code} 출국장이 많이 붐벼요',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
                       color: AppColors.red,
@@ -478,7 +594,7 @@ class HomeTimelineTab extends StatelessWidget {
                         ? '여유 있게 앞당긴 일정이 적용되어 있어요'
                         : '${hm.format(schedule.earlyBusBoarding)} 여유 탑승으로 앞당기는 것을 추천해요'
                               .keepAll,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: AppColors.subInk,
                     ),
@@ -511,7 +627,7 @@ class HomeTimelineTab extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.green,
               shape: BoxShape.circle,
             ),
@@ -522,14 +638,14 @@ class HomeTimelineTab extends StatelessWidget {
               best != null
                   ? '${plan.flight.terminal.code} 출국장 원활 · ${best.gateName} 대기 약 ${best.estimatedWaitMinutes}분'
                   : '인천공항 ${plan.flight.terminal.code} 출국장 흐름이 원활해요',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink,
               ),
             ),
           ),
-          const Icon(
+          Icon(
             Icons.chevron_right_rounded,
             size: 18,
             color: AppColors.muted,
@@ -626,8 +742,13 @@ class HomeTimelineTab extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: const Color(0xFF191F28),
+        color: AppColors.isDark
+            ? const Color(0xFF1F2837)
+            : const Color(0xFF191F28),
         borderRadius: BorderRadius.circular(24),
+        border: AppColors.isDark
+            ? Border.all(color: const Color(0xFF313F56))
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -752,41 +873,45 @@ class HomeTimelineTab extends StatelessWidget {
                 Text(
                   isBus
                       ? '${plan.origin.matchedStop.busNo}번 공항버스'
-                      : '지하철 · 공항철도',
+                      : '${schedule.effectiveSubwayStationName} · 공항철도',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.85),
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              if (isBus)
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _heroSegmentBtn(
-                        label: '여유 ${hm.format(schedule.earlyBusBoarding)}',
-                        active:
-                            !schedule.isCustomBusTimeActive &&
-                            plan.useEarlySafeBus,
-                        onTap: () => controller.setUseEarlySafeBus(true),
-                      ),
-                      _heroSegmentBtn(
-                        label:
-                            '권장 ${hm.format(schedule.recommendedBusBoarding)}',
-                        active:
-                            !schedule.isCustomBusTimeActive &&
-                            !plan.useEarlySafeBus,
-                        onTap: () => controller.setUseEarlySafeBus(false),
-                      ),
-                    ],
-                  ),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _heroSegmentBtn(
+                      label:
+                          '여유 ${hm.format(isBus ? schedule.earlyBusBoarding : schedule.earlySubwayBoarding)}',
+                      active:
+                          !(isBus
+                              ? schedule.isCustomBusTimeActive
+                              : schedule.isCustomSubwayTimeActive) &&
+                          plan.useEarlySafeBus,
+                      onTap: () => controller.setUseEarlySafeBus(true),
+                    ),
+                    _heroSegmentBtn(
+                      label:
+                          '권장 ${hm.format(isBus ? schedule.recommendedBusBoarding : schedule.subwayBoarding)}',
+                      active:
+                          !(isBus
+                              ? schedule.isCustomBusTimeActive
+                              : schedule.isCustomSubwayTimeActive) &&
+                          !plan.useEarlySafeBus,
+                      onTap: () => controller.setUseEarlySafeBus(false),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ],
@@ -815,7 +940,7 @@ class HomeTimelineTab extends StatelessWidget {
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
             color: active
-                ? AppColors.ink
+                ? const Color(0xFF191F28)
                 : Colors.white.withValues(alpha: 0.75),
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -949,7 +1074,7 @@ class HomeTimelineTab extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     subtitle.keepAll,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.subInk,
                       height: 1.4,
@@ -977,7 +1102,8 @@ class HomeTimelineTab extends StatelessWidget {
       builder: (ctx) {
         return ListenableBuilder(
           listenable: controller,
-          builder: (_, _) {
+          builder: (sheetCtx, _) {
+            AppColors.sync(sheetCtx);
             final currentSchedule = controller.schedule ?? schedule;
             return SafeArea(
               child: Padding(
@@ -997,7 +1123,7 @@ class HomeTimelineTab extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Text(
+                    Text(
                       '시점별 푸시 알림 설정',
                       style: TextStyle(
                         fontSize: 19,
@@ -1009,7 +1135,7 @@ class HomeTimelineTab extends StatelessWidget {
                     Text(
                       '며칠 전에는 이벤트 시점마다, 여행 전날부터는 출발 일정에 맞춰 필요한 순간에 푸시로 알려드립니다.'
                           .keepAll,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         color: AppColors.subInk,
                         height: 1.4,
@@ -1034,7 +1160,7 @@ class HomeTimelineTab extends StatelessWidget {
                                     children: [
                                       Text(
                                         a.title.keepAll,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w700,
                                           fontSize: 13.5,
                                           color: AppColors.ink,
@@ -1043,10 +1169,10 @@ class HomeTimelineTab extends StatelessWidget {
                                       const SizedBox(height: 2),
                                       Text(
                                         dtFmt.format(a.scheduledAt),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           color: AppColors.muted,
-                                          fontFeatures: [
+                                          fontFeatures: const [
                                             FontFeature.tabularFigures(),
                                           ],
                                         ),

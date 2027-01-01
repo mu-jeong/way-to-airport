@@ -10,12 +10,13 @@
 2. `인천국제공항공사_여객편 운항현황(다국어)`
 3. `인천국제공항공사_버스정보`
 4. `인천국제공항공사_출국장 혼잡도 조회`
+5. *(선택 · 주간 전철 시간표 실시간 보강)* `국토교통부_(TAGO)_지하철정보` (미신청 시에도 공식 공항철도·9호선 급행 기준 시간표가 주 1회 자동 적재됩니다.)
 
 ---
 
 ## 2단계: Supabase 무료 프로젝트 생성 및 테이블 세팅
 1. [Supabase](https://supabase.com)에서 무료 프로젝트를 생성합니다.
-2. 좌측 메뉴 **SQL Editor**에 들어가 [`backend/supabase_schema.sql`](./supabase_schema.sql) 파일 내용을 붙여넣고 **Run**을 클릭합니다.
+2. 좌측 메뉴 **SQL Editor**에 들어가 [`backend/supabase_schema.sql`](./supabase_schema.sql) 파일 내용을 붙여넣고 **Run**을 클릭합니다. (지하철 시간표 초기 데이터를 즉시 적재하려면 [`backend/seed_subway_timetables.sql`](./seed_subway_timetables.sql) 도 이어서 실행하거나 GitHub Actions에서 `mode: subway`를 1회 실행하세요. 이후 매주 월요일 새벽 03:30 KST에 주 1회 자동 갱신됩니다.)
    * RLS(Row Level Security)가 자동 적용되어 앱에 내장될 `anon` 키로는 **읽기(SELECT)만 가능**하고 외부인의 데이터 수정/삭제는 100% 차단됩니다.
 3. **Project Settings → API**에서 아래 3가지 값을 확인합니다:
    * `Project URL` (`https://xxxx.supabase.co`)

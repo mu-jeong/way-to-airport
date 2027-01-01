@@ -285,6 +285,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            AppColors.sync(ctx);
             final q = query.trim().toLowerCase();
             final filteredIndices = <int>[];
             for (int i = 0; i < tables.length; i++) {
@@ -317,7 +318,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                       children: [
                         Text(
                           '${widget.stop.busNo}번 탑승 정류장 선택 (${tables.length}개)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17.5,
                             fontWeight: FontWeight.w800,
                             color: AppColors.ink,
@@ -325,7 +326,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                         ),
                         IconButton(
                           onPressed: () => Navigator.pop(ctx),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close,
                             color: AppColors.subInk,
                           ),
@@ -336,13 +337,14 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: TextField(
+                      style: TextStyle(fontSize: 13.5, color: AppColors.ink),
                       decoration: InputDecoration(
                         hintText: '정류장 이름 검색',
-                        hintStyle: const TextStyle(
+                        hintStyle: TextStyle(
                           fontSize: 13.5,
                           color: AppColors.muted,
                         ),
-                        prefixIcon: const Icon(
+                        prefixIcon: Icon(
                           Icons.search_rounded,
                           size: 20,
                           color: AppColors.muted,
@@ -364,7 +366,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                   const Divider(height: 1),
                   Expanded(
                     child: filteredIndices.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
                               '검색 결과가 없어요.',
                               style: TextStyle(color: AppColors.muted),
@@ -373,7 +375,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                         : ListView.separated(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             itemCount: filteredIndices.length,
-                            separatorBuilder: (_, _) => const Divider(
+                            separatorBuilder: (_, _) => Divider(
                               height: 1,
                               indent: 20,
                               endIndent: 20,
@@ -438,10 +440,10 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                                             const SizedBox(height: 2),
                                             Text(
                                               '첫차 $firstHm ~ 막차 $lastHm · 일 ${item.times.length}회',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11.5,
                                                 color: AppColors.muted,
-                                                fontFeatures: [
+                                                fontFeatures: const [
                                                   FontFeature.tabularFigures(),
                                                 ],
                                               ),
@@ -450,7 +452,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                                         ),
                                       ),
                                       if (selected)
-                                        const Icon(
+                                        Icon(
                                           Icons.check_circle_rounded,
                                           color: AppColors.primary,
                                           size: 20,
@@ -477,6 +479,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final stop = widget.stop;
     final terminal = widget.terminal;
     final operatorLabel = stop.apiCompany.isNotEmpty
@@ -520,7 +523,9 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                             ),
                             decoration: BoxDecoration(
                               color: stop.region == '심야'
-                                  ? AppColors.ink
+                                  ? (AppColors.isDark
+                                      ? const Color(0xFF333E4F)
+                                      : AppColors.ink)
                                   : AppColors.primary,
                               borderRadius: BorderRadius.circular(8),
                             ),
@@ -535,7 +540,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                           ),
                           Text(
                             operatorLabel,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               color: AppColors.subInk,
                               fontWeight: FontWeight.w700,
@@ -551,7 +556,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                       const SizedBox(height: 7),
                       Text(
                         '공식 운행 시간표'.keepAll,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: AppColors.ink,
@@ -563,7 +568,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, color: AppColors.subInk),
+                  icon: Icon(Icons.close, color: AppColors.subInk),
                 ),
               ],
             ),
@@ -697,7 +702,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.place_rounded,
                       size: 17,
                       color: AppColors.primary,
@@ -705,21 +710,21 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                     const SizedBox(width: 6),
                     Text(
                       '탑승 정류장 (${safeStopIdx + 1} / ${parsedTables.length})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: AppColors.subInk,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     const Spacer(),
                     Text(
                       '일 ${activeTable.times.length}회 운행',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primaryDark,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -750,7 +755,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                             '${safeStopIdx + 1}. ${activeTable.stopName}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
                               color: AppColors.ink,
@@ -759,7 +764,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                         ),
                         if (parsedTables.length > 1) ...[
                           const SizedBox(width: 6),
-                          const Row(
+                          Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
@@ -767,7 +772,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                                 size: 15,
                                 color: AppColors.primary,
                               ),
-                              SizedBox(width: 3),
+                              const SizedBox(width: 3),
                               Text(
                                 '정류장 변경',
                                 style: TextStyle(
@@ -834,7 +839,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 '시간대별 출발 시각',
                 style: TextStyle(
                   fontSize: 15,
@@ -859,7 +864,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
             const SizedBox(height: 4),
             Text(
               '원하는 출발 시각을 누르면 역산 일정(집 출발 · 알림)에 바로 반영됩니다.'.keepAll,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 color: AppColors.subInk,
               ),
@@ -898,7 +903,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                   children: [
                     Text(
                       '전체 경유 정류장 순서 보기 (${stopsList.length}개)',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.ink,
@@ -968,7 +973,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
         const SizedBox(width: 4),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
             color: AppColors.subInk,
@@ -995,7 +1000,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
         child: Text(
           '목표 공항 도착(${hm.format(recSlots.targetArrival)}) 직전 3시간 이내에 출발하는 배차가 없어요. 전날 막차 또는 심야 공항버스를 함께 확인해 주세요.'
               .keepAll,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
             color: AppColors.amber,
@@ -1016,11 +1021,11 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
         children: [
           Text(
             '목표 공항 도착(${hm.format(recSlots.targetArrival)}) 맞춤 추천 배차',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w800,
               color: AppColors.primaryDark,
-              fontFeatures: [FontFeature.tabularFigures()],
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: 9),
@@ -1108,20 +1113,20 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
             const SizedBox(height: 4),
             Text(
               '$depHm 출발',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
                 color: AppColors.ink,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(height: 1),
             Text(
               '$arrHm 공항 도착 예정',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: AppColors.subInk,
-                fontFeatures: [FontFeature.tabularFigures()],
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -1168,7 +1173,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
               Text(
                 '첫차 ${stop.firstBus} ~ 막차 ${stop.lastBus} · 약 ${stop.intervalMin}분 배차 노선'
                     .keepAll,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: AppColors.primaryDark,
@@ -1178,7 +1183,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
               Text(
                 '이 노선은 정류장별 고정 시각표 대신 공식 첫·막차 및 평균 배차간격(${stop.intervalMin}분) 기준으로 운행 가이드를 표시합니다. 탑승할 경유 정류장이나 예상 시각을 선택해 일정에 반영할 수 있어요.'
                     .keepAll,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: AppColors.subInk,
                   height: 1.42,
@@ -1192,7 +1197,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 '배차간격 기준 예상 운행 시간대',
                 style: TextStyle(
                   fontSize: 14.5,
@@ -1202,7 +1207,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
               ),
               Text(
                 '약 ${stop.intervalMin}분 간격',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: AppColors.muted,
@@ -1223,7 +1228,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               '경유 정류장 선택',
               style: TextStyle(
                 fontSize: 14.5,
@@ -1234,7 +1239,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
             if (stopsList.isNotEmpty)
               Text(
                 '총 ${stopsList.length}개 정류소',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.muted,
@@ -1252,7 +1257,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
             ),
             child: Text(
               '운행 구간: ${stop.stationName}'.keepAll,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 color: AppColors.subInk,
                 height: 1.45,
@@ -1365,7 +1370,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                           ),
                         ),
                         if (isCurrentStop)
-                          const SoftBadge(
+                          SoftBadge(
                             text: '출발 정거장',
                             backgroundColor: AppColors.primarySoft,
                             textColor: AppColors.primaryDark,
@@ -1373,7 +1378,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                         else if (tappable)
                           Text(
                             parsedTables.isNotEmpty ? '시간표 보기' : '출발 지정',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: AppColors.primary,
@@ -1404,7 +1409,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
           Text(
             '운수사 및 인천공항공사 공식 시간표를 모바일에 맞게 정제한 정보입니다. 도로 교통 상황 및 운수사 배차 조정에 따라 실제 도착 시각과 차이가 날 수 있습니다.'
                 .keepAll,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
               color: AppColors.muted,
               height: 1.45,
@@ -1423,7 +1428,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                   child: Text(
                     '${stop.officialCityTimetableLabel} 원본 웹페이지 확인',
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: AppColors.subInk,
@@ -1432,7 +1437,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
+                Icon(
                   Icons.open_in_new_rounded,
                   size: 13,
                   color: AppColors.subInk,
@@ -1473,7 +1478,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
           return Column(
             children: [
               if (idx > 0)
-                const Divider(height: 16, color: AppColors.lineLight),
+                Divider(height: 16, color: AppColors.lineLight),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1485,11 +1490,11 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                         '$h시',
                         maxLines: 1,
                         softWrap: false,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
                           color: AppColors.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -1517,7 +1522,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
 
                         if (isSelected) {
                           bgColor = AppColors.ink;
-                          textColor = Colors.white;
+                          textColor = AppColors.onInk;
                         } else if (isRec) {
                           bgColor = AppColors.primarySoft;
                           textColor = AppColors.primaryDark;
@@ -1604,7 +1609,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
               '인천공항 ${terminal.code} 출발 상세 시간표 데이터가 등록되지 않은 노선입니다.\n아래 원본 운행 안내 페이지를 참고해 주세요.'
                   .keepAll,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 color: AppColors.subInk,
                 height: 1.5,
@@ -1632,7 +1637,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                       rideLoc.isNotEmpty
                           ? '${terminal.code} 승차 홈: $rideLoc'
                           : '인천공항 ${terminal.code} 출발 공식 시간표',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
                         color: AppColors.primaryDark,
@@ -1641,10 +1646,10 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
                     const SizedBox(height: 2),
                     Text(
                       '일 ${times.length}회 운행',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: AppColors.muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -1692,7 +1697,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: active ? Colors.white : AppColors.subInk,
+            color: active ? AppColors.onInk : AppColors.subInk,
           ),
         ),
       ),
@@ -1704,7 +1709,7 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11.5,
             color: AppColors.muted,
             fontWeight: FontWeight.w600,
@@ -1715,11 +1720,11 @@ class _BusTimetableSheetState extends State<BusTimetableSheet> {
           value,
           maxLines: 1,
           softWrap: false,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             color: AppColors.ink,
             fontWeight: FontWeight.w800,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],

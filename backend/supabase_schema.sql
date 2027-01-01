@@ -48,6 +48,28 @@ create table if not exists public.gate_congestions (
   updated_at timestamptz not null default now()
 );
 
+-- 4. 수도권 전철 · 공항철도(AREX) 역사별 공항 방면 시간표 테이블 (주 1회 자동 갱신)
+create table if not exists public.subway_timetables (
+  station_key text primary key,     -- 예: 'AREX_ALL_서울역', 'AREX_EXP_서울역', 'L9_EXP_신논현'
+  station_name text not null,       -- 예: '서울역', '홍대입구', '김포공항'
+  line_name text not null,          -- 예: '공항철도', '공항철도 직통', '9호선 급행'
+  direction text not null default '인천공항2터미널행',
+  is_express boolean not null default false,
+  ride_min_t1 integer not null default 50,
+  ride_min_t2 integer not null default 57,
+  fare_t1 integer not null default 4450,
+  fare_t2 integer not null default 5050,
+  first_train text not null default '05:20',
+  last_train text not null default '23:40',
+  weekday_times jsonb not null default '[]'::jsonb,
+  weekend_times jsonb not null default '[]'::jsonb,
+  transfer_info jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_subway_timetables_station
+  on public.subway_timetables (station_name);
+
 -- =====================================================================
 -- RLS (Row Level Security) 보안 정책
 -- 앱에 포함되는 공개 anon 키로는 오직 읽기(SELECT)만 가능하며,
@@ -56,6 +78,7 @@ create table if not exists public.gate_congestions (
 alter table public.flight_departures enable row level security;
 alter table public.airport_buses enable row level security;
 alter table public.gate_congestions enable row level security;
+alter table public.subway_timetables enable row level security;
 
 drop policy if exists "Allow public read flight_departures" on public.flight_departures;
 create policy "Allow public read flight_departures"
@@ -72,6 +95,12 @@ create policy "Allow public read airport_buses"
 drop policy if exists "Allow public read gate_congestions" on public.gate_congestions;
 create policy "Allow public read gate_congestions"
   on public.gate_congestions for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Allow public read subway_timetables" on public.subway_timetables;
+create policy "Allow public read subway_timetables"
+  on public.subway_timetables for select
   to anon, authenticated
   using (true);
 

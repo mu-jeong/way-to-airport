@@ -4,15 +4,18 @@ on:
   schedule:
     # 20분마다 실행 (출국장 혼잡도는 매번, 항공편은 2시간마다, 공항버스는 하루 1회 자동 분기)
     - cron: '*/20 * * * *'
+    # 매주 1회 실행: 월요일 한국시간 새벽 03:30 (일요일 UTC 18:30) 수도권 전철 · 공항철도 시간표 DB 갱신
+    - cron: '30 18 * * 0'
   workflow_dispatch:
     inputs:
       mode:
-        description: '동기화 범위 선택 (all / flights / buses / congestion)'
+        description: '동기화 범위 선택 (all / subway / flights / buses / congestion)'
         required: true
         default: 'all'
         type: choice
         options:
           - all
+          - subway
           - flights
           - buses
           - congestion
@@ -22,12 +25,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Decide Sync Mode & Run Sync
         env:
@@ -36,15 +39,19 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           MANUAL_MODE: ${{ inputs.mode }}
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_EXPR: ${{ github.event.schedule }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             export SYNC_MODE="$MANUAL_MODE"
+          elif [ "$SCHEDULE_EXPR" = "30 18 * * 0" ]; then
+            # 주 1회 수도권 전철 · 공항철도 시간표 DB 업데이트
+            export SYNC_MODE="subway"
           else
             HOUR=$(date -u +%H)
             MIN=$(date -u +%M)
-            # 매일 UTC 18:00~18:19 (한국 새벽 03시) 전체 동기화 (버스 + 항공편 + 혼잡도)
+            # 매일 UTC 18:00~18:19 (한국 새벽 03시) 일간 동기화 (버스 + 항공편 + 혼잡도)
             if [ "$HOUR" = "18" ] && [ "$MIN" -lt 20 ]; then
-              export SYNC_MODE="all"
+              export SYNC_MODE="daily"
             # 2시간마다 여객 출발 항공편 + 혼잡도 동기화
             elif [ $((10#$HOUR % 2)) -eq 0 ] && [ "$MIN" -lt 20 ]; then
               export SYNC_MODE="congestion"

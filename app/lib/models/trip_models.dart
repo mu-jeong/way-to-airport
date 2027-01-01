@@ -709,15 +709,25 @@ class ReverseSchedule {
   final DateTime earlyBusBoarding;
   final DateTime lateBusBoarding;
   final DateTime subwayBoarding;
+  final DateTime earlySubwayBoarding;
   final DateTime activeBoardingTime;
   final DateTime activeAirportArrival;
   final DateTime leaveHomeTime;
   final DateTime startPrepTime;
   final bool isOutsideBusHours;
+  final bool isOutsideSubwayHours;
   final bool isCustomBusTimeActive;
+  final bool isCustomSubwayTimeActive;
   final bool isOfficialTimetableApplied;
+  final bool isSubwayTimetableApplied;
   final String? matchedOfficialStopName;
   final int effectiveBusRideMinutes;
+  final int effectiveSubwayRideMinutes;
+  final String effectiveSubwayStationName;
+  final String effectiveSubwayRouteSummary;
+  final String effectiveSubwayBreakdownSummary;
+  final int effectiveSubwayFare;
+  final int effectiveSubwayTransferCount;
   final List<ScheduledAlertItem> alerts;
 
   const ReverseSchedule({
@@ -727,17 +737,27 @@ class ReverseSchedule {
     required this.earlyBusBoarding,
     required this.lateBusBoarding,
     required this.subwayBoarding,
+    DateTime? earlySubwayBoarding,
     required this.activeBoardingTime,
     required this.activeAirportArrival,
     required this.leaveHomeTime,
     required this.startPrepTime,
     required this.isOutsideBusHours,
+    this.isOutsideSubwayHours = false,
     this.isCustomBusTimeActive = false,
+    this.isCustomSubwayTimeActive = false,
     this.isOfficialTimetableApplied = false,
+    this.isSubwayTimetableApplied = false,
     this.matchedOfficialStopName,
     this.effectiveBusRideMinutes = 65,
+    this.effectiveSubwayRideMinutes = 60,
+    this.effectiveSubwayStationName = '서울역',
+    this.effectiveSubwayRouteSummary = '공항철도 직결',
+    this.effectiveSubwayBreakdownSummary = '',
+    this.effectiveSubwayFare = 4450,
+    this.effectiveSubwayTransferCount = 0,
     required this.alerts,
-  });
+  }) : earlySubwayBoarding = earlySubwayBoarding ?? subwayBoarding;
 }
 
 class GateCongestion {
@@ -777,6 +797,12 @@ class TripPlan {
   final String? selectedBoardingStopName;
   final int? customBusRideMinutes;
 
+  // 지하철 · 공항철도 출발역 및 직접 수정 전철 시각 · 직통열차 옵션
+  final String? selectedSubwayStationName;
+  final bool useArexExpress;
+  final String? customSubwayBoardingHm;
+  final int? customSubwayRideMinutes;
+
   // 항공기 탑승 단계: 모바일 탑승권 이미지 & 사전입국신고서(PDF/이미지/링크) 보관함
   final String? boardingPassImagePath;
   final List<EntryDeclarationDoc> entryDocuments;
@@ -797,9 +823,21 @@ class TripPlan {
     this.customBusBoardingHm,
     this.selectedBoardingStopName,
     this.customBusRideMinutes,
+    this.selectedSubwayStationName,
+    this.useArexExpress = false,
+    this.customSubwayBoardingHm,
+    this.customSubwayRideMinutes,
     this.boardingPassImagePath,
     this.entryDocuments = const [],
   });
+
+  String get effectiveSubwayStation {
+    final s = selectedSubwayStationName?.trim();
+    if (s != null && s.isNotEmpty) {
+      return s.endsWith('역') ? s : '$s역';
+    }
+    return origin.matchedStop.subwayStation;
+  }
 
   TripPlan copyWith({
     FlightInfo? flight,
@@ -820,6 +858,13 @@ class TripPlan {
     bool clearSelectedBoardingStop = false,
     int? customBusRideMinutes,
     bool clearCustomBusRideMinutes = false,
+    String? selectedSubwayStationName,
+    bool clearSelectedSubwayStation = false,
+    bool? useArexExpress,
+    String? customSubwayBoardingHm,
+    bool clearCustomSubwayBoarding = false,
+    int? customSubwayRideMinutes,
+    bool clearCustomSubwayRideMinutes = false,
     String? boardingPassImagePath,
     bool clearBoardingPassImage = false,
     List<EntryDeclarationDoc>? entryDocuments,
@@ -846,6 +891,16 @@ class TripPlan {
       customBusRideMinutes: clearCustomBusRideMinutes
           ? null
           : (customBusRideMinutes ?? this.customBusRideMinutes),
+      selectedSubwayStationName: clearSelectedSubwayStation
+          ? null
+          : (selectedSubwayStationName ?? this.selectedSubwayStationName),
+      useArexExpress: useArexExpress ?? this.useArexExpress,
+      customSubwayBoardingHm: clearCustomSubwayBoarding
+          ? null
+          : (customSubwayBoardingHm ?? this.customSubwayBoardingHm),
+      customSubwayRideMinutes: clearCustomSubwayRideMinutes
+          ? null
+          : (customSubwayRideMinutes ?? this.customSubwayRideMinutes),
       boardingPassImagePath: clearBoardingPassImage
           ? null
           : (boardingPassImagePath ?? this.boardingPassImagePath),
@@ -869,6 +924,10 @@ class TripPlan {
         'customBusBoardingHm': customBusBoardingHm,
         'selectedBoardingStopName': selectedBoardingStopName,
         'customBusRideMinutes': customBusRideMinutes,
+        'selectedSubwayStationName': selectedSubwayStationName,
+        'useArexExpress': useArexExpress,
+        'customSubwayBoardingHm': customSubwayBoardingHm,
+        'customSubwayRideMinutes': customSubwayRideMinutes,
         'boardingPassImagePath': boardingPassImagePath,
         'entryDocuments': entryDocuments.map((e) => e.toJson()).toList(),
       };
@@ -898,6 +957,10 @@ class TripPlan {
       customBusBoardingHm: json['customBusBoardingHm'] as String?,
       selectedBoardingStopName: json['selectedBoardingStopName'] as String?,
       customBusRideMinutes: json['customBusRideMinutes'] as int?,
+      selectedSubwayStationName: json['selectedSubwayStationName'] as String?,
+      useArexExpress: json['useArexExpress'] as bool? ?? false,
+      customSubwayBoardingHm: json['customSubwayBoardingHm'] as String?,
+      customSubwayRideMinutes: json['customSubwayRideMinutes'] as int?,
       boardingPassImagePath: json['boardingPassImagePath'] as String?,
       entryDocuments: (json['entryDocuments'] as List<dynamic>? ?? [])
           .whereType<Map>()

@@ -8,6 +8,7 @@ import '../services/travel_document_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/link_launcher.dart';
 import 'bus_timetable_sheet.dart';
+import 'subway_timetable_sheet.dart';
 
 /// 집 출발 -> 버스/지하철 탑승 -> 공항 수속 -> 비행기 탑승 4단계 시각 일러스트 여정 맵
 /// 각 일러스트 스테이션을 터치하면 해당 시점의 핵심 가이드와 해야 할 일(체크리스트·바로가기)이 펼쳐집니다.
@@ -55,6 +56,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final plan = widget.controller.activePlan!;
     final schedule = widget.controller.schedule!;
     final stop = plan.origin.matchedStop;
@@ -130,7 +132,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 '한눈에 보는 출국 여정',
                 style: TextStyle(
                   fontSize: 17,
@@ -139,7 +141,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                   letterSpacing: -0.3,
                 ),
               ),
-              const Text(
+              Text(
                 '단계를 눌러 할 일 확인',
                 style: TextStyle(
                   fontSize: 12,
@@ -164,6 +166,8 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                   child: CustomPaint(
                     painter: _JourneyTrackPainter(
                       activeProgressIndex: selectedIdx,
+                      baseColor: AppColors.line,
+                      activeColor: AppColors.primary,
                     ),
                   ),
                 ),
@@ -189,14 +193,24 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     colors: isSelected
-                                        ? const [
-                                            Color(0xFFEAF3FF),
-                                            Color(0xFFD8E9FF),
-                                          ]
-                                        : const [
-                                            Color(0xFFF7F8FA),
-                                            Color(0xFFF0F3F7),
-                                          ],
+                                        ? (AppColors.isDark
+                                            ? const [
+                                                Color(0xFF1E3252),
+                                                Color(0xFF182842),
+                                              ]
+                                            : const [
+                                                Color(0xFFEAF3FF),
+                                                Color(0xFFD8E9FF),
+                                              ])
+                                        : (AppColors.isDark
+                                            ? const [
+                                                Color(0xFF252D38),
+                                                Color(0xFF1F2630),
+                                              ]
+                                            : const [
+                                                Color(0xFFF7F8FA),
+                                                Color(0xFFF0F3F7),
+                                              ]),
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                   ),
@@ -225,6 +239,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                                     painter: _JourneyIllustrationPainter(
                                       kind: node.kind,
                                       selected: isSelected,
+                                      isDark: AppColors.isDark,
                                     ),
                                   ),
                                 ),
@@ -244,14 +259,16 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                                           : AppColors.subInk,
                                       borderRadius: BorderRadius.circular(99),
                                       border: Border.all(
-                                        color: Colors.white,
+                                        color: AppColors.surface,
                                         width: 1.5,
                                       ),
                                     ),
                                     child: Text(
                                       '${node.badgeCount}',
-                                      style: const TextStyle(
-                                        color: Colors.white,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? Colors.white
+                                            : AppColors.onInk,
                                         fontSize: 10,
                                         fontWeight: FontWeight.w800,
                                       ),
@@ -413,35 +430,49 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
           stop.stationName;
       headerTitle = isBus
           ? '$boardTimeLabel ${stop.busNo}번 공항버스 탑승'
-          : '$boardTimeLabel ${stop.subwayStation} 탑승';
+          : '$boardTimeLabel ${schedule.effectiveSubwayStationName} 전철 탑승';
       headerDesc = isBus
           ? '$activeStopLabel · 공항까지 약 ${schedule.effectiveBusRideMinutes}분 소요 예정이에요. 차 안에서 모바일 체크인과 입국신고서 QR을 미리 준비해 두면 편해요.'
-          : '${stop.subwayRoute} · 공항까지 약 ${stop.subwayRideMinutesFor(plan.flight.terminal)}분 소요 예정이에요. 이동 중 온라인 체크인과 입국신고서를 점검해 보세요.';
-      if (isBus) {
-        stageQuickAction = OutlinedButton.icon(
-          onPressed: () => BusTimetableSheet.show(
-            context,
-            stop: stop,
-            terminal: plan.flight.terminal,
-            controller: widget.controller,
+          : '${schedule.effectiveSubwayRouteSummary} · 공항까지 총 약 ${schedule.effectiveSubwayRideMinutes}분(${schedule.effectiveSubwayBreakdownSummary}) 소요 예정이에요.';
+      stageQuickAction = OutlinedButton.icon(
+        onPressed: () {
+          if (isBus) {
+            BusTimetableSheet.show(
+              context,
+              stop: stop,
+              terminal: plan.flight.terminal,
+              controller: widget.controller,
+            );
+          } else {
+            SubwayTimetableSheet.show(
+              context,
+              initialStationName: schedule.effectiveSubwayStationName,
+              terminal: plan.flight.terminal,
+              initialUseArexExpress: plan.useArexExpress,
+              controller: widget.controller,
+              activeBoardingHm: hm.format(schedule.activeBoardingTime),
+            );
+          }
+        },
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.ink,
+          backgroundColor: AppColors.surface,
+          side: BorderSide(color: AppColors.line),
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
           ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.ink,
-            backgroundColor: Colors.white,
-            side: const BorderSide(color: AppColors.line),
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          icon: const Icon(Icons.schedule_rounded, size: 15),
-          label: const Text(
-            '공식 시간표 · 출발 정류장 변경',
-            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-          ),
-        );
-      }
+        ),
+        icon: Icon(
+          isBus ? Icons.schedule_rounded : Icons.train_rounded,
+          size: 15,
+        ),
+        label: Text(
+          isBus ? '공식 시간표 · 출발 정류장 변경' : '전철 경로 · 시간표 · 출발역 변경',
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+        ),
+      );
     } else if (stageIdx == 2) {
       final best = widget.controller.bestGate;
       headerTitle =
@@ -490,7 +521,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
         children: [
           Text(
             headerTitle.keepAll,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w800,
               color: AppColors.ink,
@@ -499,7 +530,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
           const SizedBox(height: 5),
           Text(
             headerDesc.keepAll,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               color: AppColors.subInk,
               height: 1.45,
@@ -511,8 +542,8 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
           ],
 
           if (tasks.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Divider(height: 1, color: AppColors.line),
             ),
             Row(
@@ -520,7 +551,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
               children: [
                 Text(
                   stageIdx == 1 ? '이동 중 모바일 체크 항목' : '지금 챙길 핵심 할 일',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     color: AppColors.subInk,
@@ -528,7 +559,7 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                 ),
                 GestureDetector(
                   onTap: widget.onOpenChecklistTab,
-                  child: const Text(
+                  child: Text(
                     '전체 체크리스트 >',
                     style: TextStyle(
                       fontSize: 12,
@@ -555,7 +586,9 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                         margin: const EdgeInsets.only(top: 1),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: item.isDone ? AppColors.primary : Colors.white,
+                          color: item.isDone
+                              ? AppColors.primary
+                              : AppColors.surface,
                           border: Border.all(
                             color: item.isDone
                                 ? AppColors.primary
@@ -605,14 +638,14 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
                                 children: [
                                   Text(
                                     item.linkLabel ?? '바로가기',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.primary,
                                     ),
                                   ),
                                   const SizedBox(width: 3),
-                                  const Icon(
+                                  Icon(
                                     Icons.open_in_new_rounded,
                                     size: 12,
                                     color: AppColors.primary,
@@ -629,8 +662,8 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
               ),
             ),
           ] else if (stageIdx == 3) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Divider(height: 1, color: AppColors.line),
             ),
             _staticTipRow('모바일 탑승권과 입국신고서 QR·PDF는 바로 아래 [탑승권 · 입국서류 보관함] 카드에서 원탭으로 열 수 있어요.'),
@@ -648,15 +681,15 @@ class _VisualJourneyTimelineCardState extends State<VisualJourneyTimelineCard> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
           child: Icon(Icons.circle, size: 5, color: AppColors.primary),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
             text.keepAll,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               color: AppColors.subInk,
               height: 1.4,
@@ -679,6 +712,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final plan = controller.activePlan!;
     final bpPath = plan.boardingPassImagePath;
     final hasBpFile = bpPath != null && File(bpPath).existsSync();
@@ -692,7 +726,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 '탑승권 · 입국서류 보관함',
                 style: TextStyle(
                   fontSize: 17,
@@ -737,7 +771,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.isDark ? AppColors.surfaceSubtle : Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.lineLight),
           ),
@@ -747,14 +781,14 @@ class TravelDocumentsVaultCard extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(
                         Icons.qr_code_2_rounded,
                         size: 18,
                         color: AppColors.primary,
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text(
                         '모바일 항공권 · 탑승권 이미지',
                         style: TextStyle(
@@ -766,7 +800,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                     ],
                   ),
                   if (hasBpFile)
-                    const SoftBadge(
+                    SoftBadge(
                       text: '오프라인 열람 가능',
                       backgroundColor: AppColors.greenSoft,
                       textColor: AppColors.green,
@@ -780,7 +814,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                         .keepAll
                     : '캡처한 모바일 탑승권(QR·바코드)이나 e-티켓 이미지를 저장해 두면 비행기 모드에서도 바로 불러올 수 있어요.'
                         .keepAll,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: AppColors.subInk,
                   height: 1.4,
@@ -911,21 +945,21 @@ class TravelDocumentsVaultCard extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.isDark ? AppColors.surfaceSubtle : Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.lineLight),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.assignment_turned_in_outlined,
                     size: 17,
                     color: AppColors.primary,
                   ),
-                  SizedBox(width: 6),
+                  const SizedBox(width: 6),
                   Text(
                     '사전입국신고서 · 전자비자 보관함',
                     style: TextStyle(
@@ -940,7 +974,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
               Text(
                 '국가에 따라 온라인 웹 링크(QR) 또는 승인서 PDF로 발급됩니다. 공식 사이트 바로가기와 함께 발급받은 PDF·이미지를 한곳에 모아 두세요.'
                     .keepAll,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: AppColors.subInk,
                   height: 1.4,
@@ -961,7 +995,9 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                         vertical: 9,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceSubtle,
+                        color: AppColors.isDark
+                            ? AppColors.surface
+                            : AppColors.surfaceSubtle,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
@@ -972,7 +1008,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                               children: [
                                 Text(
                                   g.title,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.ink,
@@ -981,7 +1017,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                                 const SizedBox(height: 2),
                                 Text(
                                   g.formatHint,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     color: AppColors.muted,
                                   ),
@@ -989,7 +1025,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.open_in_new_rounded,
                             size: 14,
                             color: AppColors.primary,
@@ -1003,11 +1039,11 @@ class TravelDocumentsVaultCard extends StatelessWidget {
 
               // 사용자가 추가한 입국신고서 파일(PDF / QR 이미지) 및 전용 링크
               if (plan.entryDocuments.isNotEmpty) ...[
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Divider(height: 1, color: AppColors.lineLight),
                 ),
-                const Text(
+                Text(
                   '내가 저장한 입국신고서 · 서류',
                   style: TextStyle(
                     fontSize: 12,
@@ -1039,12 +1075,12 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppColors.surfaceElevated,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 doc.formatBadge,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.primaryDark,
@@ -1057,7 +1093,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                                 doc.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.ink,
@@ -1067,8 +1103,8 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                             GestureDetector(
                               onTap: () =>
                                   controller.removeEntryDocument(doc.id),
-                              child: const Padding(
-                                padding: EdgeInsets.all(4),
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
                                 child: Icon(
                                   Icons.close_rounded,
                                   size: 16,
@@ -1092,7 +1128,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                       onPressed: () => _pickEntryFile(context),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.ink,
-                        side: const BorderSide(color: AppColors.line),
+                        side: BorderSide(color: AppColors.line),
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -1114,7 +1150,7 @@ class TravelDocumentsVaultCard extends StatelessWidget {
                       onPressed: () => _addCustomEntryLinkDialog(context),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primaryDark,
-                        side: const BorderSide(color: AppColors.line),
+                        side: BorderSide(color: AppColors.line),
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -1353,13 +1389,19 @@ class _JourneyNodeMeta {
 
 class _JourneyTrackPainter extends CustomPainter {
   final int activeProgressIndex;
+  final Color baseColor;
+  final Color activeColor;
 
-  const _JourneyTrackPainter({required this.activeProgressIndex});
+  const _JourneyTrackPainter({
+    required this.activeProgressIndex,
+    required this.baseColor,
+    required this.activeColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final basePaint = Paint()
-      ..color = const Color(0xFFDDE3EA)
+      ..color = baseColor
       ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
 
@@ -1380,7 +1422,7 @@ class _JourneyTrackPainter extends CustomPainter {
     if (activeProgressIndex > 0) {
       final activeWidth = (size.width / 3) * activeProgressIndex.clamp(0, 3);
       final activePaint = Paint()
-        ..color = AppColors.primary
+        ..color = activeColor
         ..strokeWidth = 3.2
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(Offset(0, y), Offset(activeWidth, y), activePaint);
@@ -1389,17 +1431,21 @@ class _JourneyTrackPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _JourneyTrackPainter oldDelegate) =>
-      oldDelegate.activeProgressIndex != activeProgressIndex;
+      oldDelegate.activeProgressIndex != activeProgressIndex ||
+      oldDelegate.baseColor != baseColor ||
+      oldDelegate.activeColor != activeColor;
 }
 
 /// 4단계 커스텀 듀오톤 벡터 일러스트 페인터 (Toss / Triple 소프트 그래픽 스타일)
 class _JourneyIllustrationPainter extends CustomPainter {
   final _JourneyArtKind kind;
   final bool selected;
+  final bool isDark;
 
   const _JourneyIllustrationPainter({
     required this.kind,
     required this.selected,
+    required this.isDark,
   });
 
   @override
@@ -1407,11 +1453,16 @@ class _JourneyIllustrationPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    final primary = selected ? const Color(0xFF3182F6) : const Color(0xFF5B708B);
-    final primaryDark =
-        selected ? const Color(0xFF1B64DA) : const Color(0xFF3E5067);
-    final sky = selected ? const Color(0xFF90C2FF) : const Color(0xFFB8C4D4);
-    final white = Colors.white;
+    final primary = selected
+        ? (isDark ? const Color(0xFF59A0FF) : const Color(0xFF3182F6))
+        : (isDark ? const Color(0xFF8C9BAE) : const Color(0xFF5B708B));
+    final primaryDark = selected
+        ? (isDark ? const Color(0xFF2B76E5) : const Color(0xFF1B64DA))
+        : (isDark ? const Color(0xFF667588) : const Color(0xFF3E5067));
+    final sky = selected
+        ? const Color(0xFF90C2FF)
+        : (isDark ? const Color(0xFF4B586A) : const Color(0xFFB8C4D4));
+    final white = isDark ? const Color(0xFFE5ECF6) : Colors.white;
 
     switch (kind) {
       case _JourneyArtKind.homeSuitcase:
@@ -1657,5 +1708,7 @@ class _JourneyIllustrationPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _JourneyIllustrationPainter oldDelegate) =>
-      oldDelegate.kind != kind || oldDelegate.selected != selected;
+      oldDelegate.kind != kind ||
+      oldDelegate.selected != selected ||
+      oldDelegate.isDark != isDark;
 }

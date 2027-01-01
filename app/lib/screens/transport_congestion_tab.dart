@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/all_buses_browser_sheet.dart';
 import '../widgets/bus_timetable_sheet.dart';
 import '../widgets/schedule_time_edit_sheet.dart';
+import '../widgets/subway_timetable_sheet.dart';
 
 class TransportCongestionTab extends StatelessWidget {
   final TripController controller;
@@ -15,6 +16,7 @@ class TransportCongestionTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final plan = controller.activePlan!;
     final schedule = controller.schedule!;
     final stop = plan.origin.matchedStop;
@@ -22,7 +24,7 @@ class TransportCongestionTab extends StatelessWidget {
     final hm = DateFormat('HH:mm');
 
     final busRideMin = schedule.effectiveBusRideMinutes;
-    final subRideMin = stop.subwayRideMinutesFor(terminal);
+    final subRideMin = schedule.effectiveSubwayRideMinutes;
     final isBusActive = plan.transportMode == TransportMode.bus;
 
     final earlyArrive = schedule.earlyBusBoarding.add(
@@ -31,12 +33,14 @@ class TransportCongestionTab extends StatelessWidget {
     final recArrive = schedule.recommendedBusBoarding.add(
       Duration(minutes: busRideMin),
     );
+    final subEarlyArrive = schedule.earlySubwayBoarding.add(
+      Duration(minutes: subRideMin),
+    );
+    final subRecArrive = schedule.subwayBoarding.add(
+      Duration(minutes: subRideMin),
+    );
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-      children: [
-        // 1. 공항버스 공식 시간표 기본값 및 탑승 기준 비교 카드
-        CleanCard(
+    final busCard = CleanCard(
           padding: const EdgeInsets.all(20),
           border: isBusActive
               ? Border.all(color: AppColors.primary, width: 1.5)
@@ -53,7 +57,9 @@ class TransportCongestionTab extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: stop.region == '심야'
-                          ? AppColors.ink
+                          ? (AppColors.isDark
+                              ? const Color(0xFF333E4F)
+                              : AppColors.ink)
                           : AppColors.primary,
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -70,7 +76,7 @@ class TransportCongestionTab extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '${stop.region} · 업데이트 ${stop.formattedUpdatedAt}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: AppColors.subInk,
@@ -100,7 +106,7 @@ class TransportCongestionTab extends StatelessWidget {
                         schedule.matchedOfficialStopName ??
                         stop.stationName)
                     .keepAll,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
@@ -111,7 +117,7 @@ class TransportCongestionTab extends StatelessWidget {
               Text(
                 '첫차 ${stop.firstBus} ~ 막차 ${stop.lastBus} · ${terminal.code} 약 $busRideMin분 · ${PublicApiService.formatWon(stop.fare)}'
                     .keepAll,
-                style: const TextStyle(fontSize: 13, color: AppColors.subInk),
+                style: TextStyle(fontSize: 13, color: AppColors.subInk),
               ),
               const SizedBox(height: 12),
 
@@ -129,7 +135,7 @@ class TransportCongestionTab extends StatelessWidget {
                     Text(
                       '운수사 공식 시간표를 앱 내 정제 시간표로 기본 반영하며, 교통 상황·배차 조정으로 실제 운행 시각과 다를 수 있습니다.'
                           .keepAll,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: AppColors.subInk,
                         height: 1.42,
@@ -150,7 +156,7 @@ class TransportCongestionTab extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.schedule_rounded,
                                   size: 14,
                                   color: AppColors.primaryDark,
@@ -160,7 +166,7 @@ class TransportCongestionTab extends StatelessWidget {
                                   child: Text(
                                     '${stop.busNo}번 공식 시간표 보기 ›',
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w800,
                                       color: AppColors.primaryDark,
@@ -176,7 +182,7 @@ class TransportCongestionTab extends StatelessWidget {
                             context,
                             controller: controller,
                           ),
-                          child: const Text(
+                          child: Text(
                             '시각 직접 수정 ›',
                             style: TextStyle(
                               fontSize: 12.5,
@@ -213,16 +219,16 @@ class TransportCongestionTab extends StatelessWidget {
                               plan.selectedBoardingStopName != null
                                   ? '선택한 ${plan.selectedBoardingStopName} 출발편'
                                   : '직접 지정한 버스 탑승 시각',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.primaryDark,
                               ),
                             ),
                           ),
-                          const SoftBadge(
+                          SoftBadge(
                             text: '적용 중',
-                            backgroundColor: Colors.white,
+                            backgroundColor: AppColors.surfaceElevated,
                             textColor: AppColors.primaryDark,
                           ),
                         ],
@@ -230,11 +236,11 @@ class TransportCongestionTab extends StatelessWidget {
                       const SizedBox(height: 5),
                       Text(
                         '${hm.format(schedule.activeBoardingTime)} 탑승  →  ${hm.format(schedule.activeAirportArrival)} 공항 도착',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w800,
                           color: AppColors.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -262,7 +268,12 @@ class TransportCongestionTab extends StatelessWidget {
                           isBusActive &&
                           !schedule.isCustomBusTimeActive &&
                           plan.useEarlySafeBus,
-                      onTap: () => controller.setUseEarlySafeBus(true),
+                      onTap: () async {
+                        if (!isBusActive) {
+                          await controller.setTransportMode(TransportMode.bus);
+                        }
+                        await controller.setUseEarlySafeBus(true);
+                      },
                     ),
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
@@ -279,7 +290,12 @@ class TransportCongestionTab extends StatelessWidget {
                           isBusActive &&
                           !schedule.isCustomBusTimeActive &&
                           !plan.useEarlySafeBus,
-                      onTap: () => controller.setUseEarlySafeBus(false),
+                      onTap: () async {
+                        if (!isBusActive) {
+                          await controller.setTransportMode(TransportMode.bus);
+                        }
+                        await controller.setUseEarlySafeBus(false);
+                      },
                     ),
                   ],
                 ),
@@ -298,7 +314,7 @@ class TransportCongestionTab extends StatelessWidget {
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.ink,
-                        side: const BorderSide(color: AppColors.line),
+                        side: BorderSide(color: AppColors.line),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(13),
@@ -340,75 +356,181 @@ class TransportCongestionTab extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
+        );
 
-        // 3. 지하철 · 공항철도 비교 카드
-        CleanCard(
-          padding: const EdgeInsets.all(20),
-          border: !isBusActive
-              ? Border.all(color: AppColors.primary, width: 1.5)
-              : null,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final subwayCard = CleanCard(
+      padding: const EdgeInsets.all(20),
+      border: !isBusActive
+          ? Border.all(color: AppColors.primary, width: 1.5)
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '지하철 · 공항철도 대안',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  '지하철 · 공항철도',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
                   ),
-                  Text(
-                    PublicApiService.formatWon(stop.subwayFare),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  !isBusActive ? '현재 적용 중' : '전철 경로 비교',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: !isBusActive ? AppColors.primary : AppColors.subInk,
+                  ),
+                ),
+              ),
               Text(
-                stop.subwayRoute.keepAll,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+                PublicApiService.formatWon(schedule.effectiveSubwayFare),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                   color: AppColors.ink,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                '${hm.format(schedule.subwayBoarding)} ${stop.subwayStation} 탑승 → ${hm.format(schedule.targetAirportArrival)} 공항 도착 (약 $subRideMin분 · 환승 ${stop.subwayTransfers}회)'
-                    .keepAll,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.subInk,
-                  height: 1.4,
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${schedule.effectiveSubwayStationName} → 인천공항 ${terminal.code}역',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            schedule.effectiveSubwayRouteSummary.keepAll,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '총 약 $subRideMin분 · ${schedule.effectiveSubwayBreakdownSummary}'
+                .keepAll,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.subInk,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                _boardingGuideRow(
+                  badge: schedule.isSubwayTimetableApplied
+                      ? '여유 탑승 (앞선 열차 시간표)'
+                      : '여유 탑승 기준 (15분 여유)',
+                  boardTime: hm.format(schedule.earlySubwayBoarding),
+                  arriveTime: hm.format(subEarlyArrive),
+                  accent: AppColors.green,
+                  selected:
+                      !isBusActive &&
+                      !schedule.isCustomSubwayTimeActive &&
+                      plan.useEarlySafeBus,
+                  onTap: () async {
+                    if (isBusActive) {
+                      await controller.setTransportMode(TransportMode.subway);
+                    }
+                    await controller.setUseEarlySafeBus(true);
+                  },
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1),
+                ),
+                _boardingGuideRow(
+                  badge: schedule.isSubwayTimetableApplied
+                      ? '권장 탑승 (DB 시간표 반영)'
+                      : '권장 탑승 기준',
+                  boardTime: hm.format(schedule.subwayBoarding),
+                  arriveTime: hm.format(subRecArrive),
+                  accent: AppColors.primary,
+                  selected:
+                      !isBusActive &&
+                      !schedule.isCustomSubwayTimeActive &&
+                      !plan.useEarlySafeBus,
+                  onTap: () async {
+                    if (isBusActive) {
+                      await controller.setTransportMode(TransportMode.subway);
+                    }
+                    await controller.setUseEarlySafeBus(false);
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => SubwayTimetableSheet.show(
+                    context,
+                    initialStationName: schedule.effectiveSubwayStationName,
+                    terminal: terminal,
+                    initialUseArexExpress: plan.useArexExpress,
+                    controller: controller,
+                    activeBoardingHm: !isBusActive
+                        ? hm.format(schedule.activeBoardingTime)
+                        : null,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.ink,
+                    side: BorderSide(color: AppColors.line),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                  child: const Text(
+                    '전철 시간표 · 출발역 변경',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
               if (isBusActive) ...[
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
                     onPressed: () =>
                         controller.setTransportMode(TransportMode.subway),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.subInk,
-                      side: const BorderSide(color: AppColors.line),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(13),
                       ),
                     ),
                     child: const Text(
-                      '지하철 기준으로 일정 전환',
+                      '전철로 일정 적용',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -419,7 +541,22 @@ class TransportCongestionTab extends StatelessWidget {
               ],
             ],
           ),
-        ),
+        ],
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+      children: [
+        if (isBusActive) ...[
+          busCard,
+          const SizedBox(height: 14),
+          subwayCard,
+        ] else ...[
+          subwayCard,
+          const SizedBox(height: 14),
+          busCard,
+        ],
         const SizedBox(height: 14),
 
         // 4. 인천공항 출국장 대기 현황 카드
@@ -433,7 +570,7 @@ class TransportCongestionTab extends StatelessWidget {
                 children: [
                   Text(
                     '인천공항 ${terminal.code} 출국장 대기 현황',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w800,
                       color: AppColors.ink,
@@ -443,7 +580,7 @@ class TransportCongestionTab extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     onPressed: () =>
                         controller.refreshCongestion(notifyIfSevere: false),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.refresh_rounded,
                       size: 20,
                       color: AppColors.subInk,
@@ -456,7 +593,7 @@ class TransportCongestionTab extends StatelessWidget {
                 terminal == AirportTerminal.t1
                     ? '인천국제공항공사 실시간 출국장 대기 데이터 기준'
                     : '제2터미널 시간대별 출국장 대기 안내',
-                style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                style: TextStyle(fontSize: 12, color: AppColors.muted),
               ),
               const SizedBox(height: 16),
 
@@ -613,7 +750,7 @@ class TransportCongestionTab extends StatelessWidget {
                 children: [
                   Text(
                     gate.gateName,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.ink,
@@ -621,7 +758,7 @@ class TransportCongestionTab extends StatelessWidget {
                   ),
                   if (gate.isBestChoice) ...[
                     const SizedBox(width: 6),
-                    const SoftBadge(
+                    SoftBadge(
                       text: '최단 대기',
                       backgroundColor: AppColors.greenSoft,
                       textColor: AppColors.green,

@@ -25,6 +25,16 @@ class WayToAirportApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        final platformBrightness =
+            MediaQuery.maybePlatformBrightnessOf(context) ??
+            WidgetsBinding.instance.platformDispatcher.platformBrightness;
+        final isDark = switch (controller.themeMode) {
+          ThemeMode.dark => true,
+          ThemeMode.light => false,
+          ThemeMode.system => platformBrightness == Brightness.dark,
+        };
+        AppColors.setDark(isDark);
+
         return MaterialApp(
           title: '공항가는길',
           debugShowCheckedModeBanner: false,
@@ -36,6 +46,13 @@ class WayToAirportApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: controller.themeMode,
+          themeAnimationDuration: Duration.zero,
+          builder: (ctx, child) {
+            AppColors.sync(ctx);
+            return child ?? const SizedBox.shrink();
+          },
           home: controller.isLoading
               ? const Scaffold(
                   body: Center(child: CircularProgressIndicator()),

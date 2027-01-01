@@ -63,6 +63,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            AppColors.sync(ctx);
             return SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
@@ -83,14 +84,14 @@ class _ChecklistTabState extends State<ChecklistTab> {
                     ),
                     Text(
                       item.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: AppColors.ink,
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       '확인할 시점 (단계)',
                       style: TextStyle(
                         fontSize: 13,
@@ -140,7 +141,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                       }).toList(),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       '카테고리 분류',
                       style: TextStyle(
                         fontSize: 13,
@@ -174,7 +175,9 @@ class _ChecklistTabState extends State<ChecklistTab> {
                                 fontWeight: active
                                     ? FontWeight.w800
                                     : FontWeight.w600,
-                                color: active ? Colors.white : AppColors.subInk,
+                                color: active
+                                    ? AppColors.onInk
+                                    : AppColors.subInk,
                               ),
                             ),
                           ),
@@ -221,6 +224,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
 
   @override
   Widget build(BuildContext context) {
+    AppColors.sync(context);
     final plan = widget.controller.activePlan!;
     final all = plan.checklist;
     final doneCount = all.where((e) => e.isDone).length;
@@ -253,7 +257,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               '출국 준비 현황',
                               style: TextStyle(
                                 fontSize: 17,
@@ -264,7 +268,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                             const SizedBox(height: 4),
                             Text(
                               '${plan.countryTag} · ${plan.companionTag} 맞춤 리스트',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 color: AppColors.subInk,
                               ),
@@ -273,11 +277,11 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         ),
                         Text(
                           '$doneCount / $totalCount',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
                             color: AppColors.primary,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -315,7 +319,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               '해외 데이터 로밍 · eSIM 준비하셨나요?',
                               style: TextStyle(
                                 fontSize: 14,
@@ -327,7 +331,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                             Text(
                               '유심사에서 여행지 eSIM을 공항 가기 전 간편하게 구매할 수 있어요'
                                   .keepAll,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 color: AppColors.subInk,
                               ),
@@ -336,7 +340,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
                         color: AppColors.primaryDark,
                       ),
@@ -369,8 +373,8 @@ class _ChecklistTabState extends State<ChecklistTab> {
               CleanCard(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: filtered.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(28),
+                    ? Padding(
+                        padding: const EdgeInsets.all(28),
                         child: Center(
                           child: Text(
                             '등록된 항목이 없어요.',
@@ -382,7 +386,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const Divider(
+                        separatorBuilder: (_, _) => Divider(
                           height: 1,
                           indent: 52,
                           color: AppColors.lineLight,
@@ -462,14 +466,14 @@ class _ChecklistTabState extends State<ChecklistTab> {
                                             const SizedBox(width: 8),
                                             Text(
                                               item.stage.label,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11.5,
                                                 color: AppColors.muted,
                                               ),
                                             ),
                                             if (isUserCustom) ...[
                                               const SizedBox(width: 4),
-                                              const Icon(
+                                              Icon(
                                                 Icons.edit_outlined,
                                                 size: 12,
                                                 color: AppColors.muted,
@@ -488,7 +492,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                                 if (isUserCustom)
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
-                                    icon: const Icon(
+                                    icon: Icon(
                                       Icons.close_rounded,
                                       size: 18,
                                       color: AppColors.muted,
@@ -509,7 +513,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
         // 하단 개인 준비물 추가 바 (확인 단계 + 카테고리 선택 지원)
         Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppColors.surface,
             border: Border(top: BorderSide(color: AppColors.lineLight)),
           ),
@@ -590,7 +594,9 @@ class _ChecklistTabState extends State<ChecklistTab> {
                                 fontWeight: active
                                     ? FontWeight.w800
                                     : FontWeight.w600,
-                                color: active ? Colors.white : AppColors.subInk,
+                                color: active
+                                    ? AppColors.onInk
+                                    : AppColors.subInk,
                               ),
                             ),
                           ),
@@ -606,11 +612,11 @@ class _ChecklistTabState extends State<ChecklistTab> {
                   Expanded(
                     child: TextField(
                       controller: _addCtrl,
-                      style: const TextStyle(fontSize: 14),
+                      style: TextStyle(fontSize: 14, color: AppColors.ink),
                       decoration: InputDecoration(
                         hintText:
                             '[${_newItemStage.label} · $_newItemCategory] 항목 추가',
-                        hintStyle: const TextStyle(
+                        hintStyle: TextStyle(
                           fontSize: 13,
                           color: AppColors.muted,
                         ),
@@ -635,6 +641,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
                       onPressed: _submitNewTodo,
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.ink,
+                        foregroundColor: AppColors.onInk,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -710,7 +717,7 @@ class _ChecklistTabState extends State<ChecklistTab> {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.subInk,
+            color: selected ? AppColors.onInk : AppColors.subInk,
           ),
         ),
       ),
